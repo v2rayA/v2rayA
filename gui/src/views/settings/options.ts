@@ -1,6 +1,12 @@
-// The choice lists two pages share: the transparent proxy mode and the
-// rule port's splitting mode, as Vuetify select items.
+// Shared choice lists as Vuetify select items.
 export type T = (key: string) => string;
+
+export const groupStrategies = (t: T) => [
+  { value: "leastping", title: t("setting.options.leastPing") },
+  { value: "leastload", title: t("outbound.strategies.leastLoad") },
+  { value: "roundrobin", title: t("outbound.strategies.roundRobin") },
+  { value: "random", title: t("outbound.strategies.random") },
+];
 
 export const transparentModes = (t: T) => {
   const on = (label: string) => `${t("setting.options.on")}: ${label}`;

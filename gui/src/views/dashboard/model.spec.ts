@@ -5,6 +5,7 @@ import type { VueWrapper } from "@vue/test-utils";
 import type * as api from "@/api";
 import {
   deleteV2ray,
+  getOutbound,
   getSetting,
   getTouch,
   postV2ray,
@@ -33,6 +34,7 @@ import DashboardView from "../DashboardView.vue";
 vi.mock("@/api", async (original) => ({
   ...(await original<typeof api>()),
   getTouch: vi.fn(),
+  getOutbound: vi.fn(),
   getSetting: vi.fn(),
   postV2ray: vi.fn(),
   deleteV2ray: vi.fn(),
@@ -342,6 +344,10 @@ describe("dashboard", () => {
   });
 
   test("chooses a member and returns to automatic routing through the picker", async () => {
+    const setting = { probeURL: "", probeInterval: "60s", type: "roundrobin" };
+    vi.mocked(getOutbound)
+      .mockResolvedValueOnce({ setting })
+      .mockResolvedValueOnce({ setting: { ...setting, type: "random" } });
     wrapper = mountWithApp(DashboardView);
     await flushPromises();
     const pinned = response();
@@ -349,22 +355,28 @@ describe("dashboard", () => {
     vi.mocked(putOutboundSelection)
       .mockResolvedValueOnce(pinned)
       .mockResolvedValueOnce(response());
-    const menuItem = async (index: number) => {
-      await wrapper
-        .get(".dashboard-connection .dashboard-node-name")
-        .trigger("click");
+    const menuItem = async (index: number, strategy: string) => {
+      const picker = wrapper.get(".dashboard-connection .dashboard-node-name");
+      // Vuetify briefly ignores clicks after the previous selection.
+      await vi.waitFor(async () => {
+        await picker.trigger("click");
+        expect(picker.attributes("aria-expanded")).toBe("true");
+      });
       await flushPromises();
       const items = [...document.querySelectorAll('[role="menuitemradio"]')];
+      expect(items[0].querySelector(".v-list-item-subtitle")?.textContent).toBe(
+        strategy,
+      );
       await new DOMWrapper(items[index]).trigger("click");
       await flushPromises();
     };
-    await menuItem(1);
+    await menuItem(1, "Round robin");
     expect(putOutboundSelection).toHaveBeenNthCalledWith(1, {
       outbound: "proxy",
       which: { _type: "server", id: 1 },
     });
     expect(wrapper.get(".dashboard-connection").text()).toContain("Pinned");
-    await menuItem(0);
+    await menuItem(0, "Random");
     expect(putOutboundSelection).toHaveBeenNthCalledWith(2, {
       outbound: "proxy",
       which: null,
