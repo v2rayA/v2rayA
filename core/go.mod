@@ -10,7 +10,7 @@ go 1.27
 require (
 	anytls v0.0.12
 	github.com/daeuniverse/outbound v0.0.0-20250722064253-00c4fbb38759
-	github.com/metacubex/mipstack v0.0.0-20260918021735-5e78149cf123
+	github.com/metacubex/mipstack v0.0.0-20261015155213-7a8d2e89418a
 	github.com/miekg/dns v1.1.73
 	github.com/sagernet/sing v0.6.0
 	github.com/vishvananda/netlink v1.3.1
