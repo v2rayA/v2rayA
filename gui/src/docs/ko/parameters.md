@@ -15,3 +15,7 @@
 | 규칙 데이터(`geoip.dat`, `geosite.dat`) | `--v2ray-assetsdir`. 지정하지 않으면 XDG 데이터 디렉터리(`/usr/share/v2raya`, `/usr/local/share/v2raya`, `~/.local/share/v2raya`)를 검색하며, 다운로드한 파일은 사용자 데이터 디렉터리에 저장. Windows에서는 설치 프로그램의 `data` 디렉터리 또는 설정 디렉터리 |
 | 코어                                    | `--v2ray-bin`. 기본값은 `v2raya`와 같은 디렉터리 또는 `PATH`에 지정된 디렉터리에 있는 `v2raya_core`                                                                                                                                                             |
 | 로그                                    | `--log-file` 또는 `V2RAYA_LOG_FILE`, 없으면 콘솔. Linux 시스템 유닛은 `/var/log/v2raya/v2raya.log`, 사용자 유닛은 `~/.local/state/v2raya/v2raya.log`, Windows 설치 프로그램은 `%TEMP%\v2raya.log` 사용                                                          |
+
+## 업데이트 확인
+
+가입 후 또는 설정에서 확인을 끄거나 서비스 시간 기준으로 다섯 필드의 cron 표현식을 입력하세요. 예를 들어 `0 3 * * *`는 매일 03:00입니다. 기본값은 서비스 시작 시 및 7일마다입니다. 일정을 설정해도 자동 설치는 켜지지 않습니다.
