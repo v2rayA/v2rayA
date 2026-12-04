@@ -80,12 +80,5 @@ func checkUpdate() {
 		}
 	}
 
-	// check for server updates
-	go func() {
-		_, _, _ = service.CheckUpdate()
-		c := time.Tick(7 * 24 * time.Hour)
-		for range c {
-			_, _, _ = service.CheckUpdate()
-		}
-	}()
+	go service.RunVersionChecks()
 }

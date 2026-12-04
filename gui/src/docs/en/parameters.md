@@ -15,3 +15,7 @@ Every flag has an environment variable of the same name: `--log-level` is `V2RAY
 | rule data (`geoip.dat`, `geosite.dat`) | `--v2ray-assetsdir`; otherwise the XDG data directories are searched (`/usr/share/v2raya`, `/usr/local/share/v2raya`, `~/.local/share/v2raya`) and a download lands in the user's; on Windows the installer's `data` directory or the configuration directory |
 | the core                               | `--v2ray-bin`; default `v2raya_core` next to `v2raya` or in `PATH`                                                                                                                                                                                            |
 | logs                                   | `--log-file` or `V2RAYA_LOG_FILE`, else the console; the Linux system unit uses `/var/log/v2raya/v2raya.log`, the user unit `~/.local/state/v2raya/v2raya.log`, the Windows installer `%TEMP%\v2raya.log`                                                     |
+
+## Update checks
+
+After registration or in Settings, turn checks off or enter a five-field cron expression in service time. For example, `0 3 * * *` runs daily at 03:00. The default checks at service startup and every seven days. Choosing a schedule does not enable automatic installation.

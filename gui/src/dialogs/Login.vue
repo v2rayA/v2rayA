@@ -33,7 +33,7 @@ async function submit() {
       ? await postAccount(body)
       : await postLogin(body);
     emit("close");
-    await resetSession({ token });
+    await resetSession(props.first ? { token, registered: true } : { token });
   } catch (err) {
     notify.error(
       t(props.first ? "register.failed" : "login.failed", {
