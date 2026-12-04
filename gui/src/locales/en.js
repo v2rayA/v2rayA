@@ -253,6 +253,7 @@ export default {
     autoUpdateSub: "Automatically Update Subscriptions",
     autoUpdateGfwlist: "Automatically Update GFWList",
     preferModeWhenUpdate: "Mode when Update Subscriptions and GFWList",
+    forwardKillSwitch: "Forwarding kill switch",
     tproxyExcludedInterfaces: "Excluded Interface Prefixes",
     tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "Auto Route",
@@ -297,6 +298,8 @@ export default {
         "If transparent proxy on, no extra configure needed and all TCP traffic will pass through the v2rayA. Providing proxy service to other computers and docker as the gateway should make option 'Share in LAN' on.",
       transparentType:
         "★tproxy: supports UDP, but not docker. ★redirect: friendly for docker, but does not support UDP; when DNS interception is on, it also uses local port 53 for DNS anti-pollution. ★tun: the core opens a TUN device and takes the default route; works on Linux, Windows and macOS, supports UDP, excludes v2rayA and the core by itself and lets you exclude other processes by name. On Windows and macOS, applications that query a LAN resolver directly still bypass it.",
+      forwardKillSwitch:
+        "Blocks forwarded TCP/UDP outside TProxy except direct IP groups and custom CIDRs. RoutingA Direct needs the core. Router traffic is outside this protection.",
       tproxyExcludedInterfaces:
         "Set the network interface prefixes that should not pass through the transparent proxy. Wildcard * is supported (automatically converted to + in iptables mode). For example: docker*, veth*, wg*, ppp*. Use commas to separate multiple prefixes. On OpenWrt, LAN bridges are included by default; adding br-* here excludes them.",
       tunAutoRoute:
@@ -710,6 +713,7 @@ export default {
     formPlaceholder2: "172.30.0.0/16\nfd00:aaaa:bbbb::/48",
     invalidCustomIps: "Custom IPs must be one CIDR per line, e.g. 10.0.0.0/8",
     saveFailed: "Failed to save direct IP groups: {message}",
+    ru: "Russia",
     cn: "China Mainland",
     private: "Private",
     us: "United States",

@@ -11,9 +11,10 @@ defineOptions({ name: "TproxyWhiteIpsDialog" });
 const emit = defineEmits<{ close: [saved?: boolean] }>();
 const { t } = useI18n();
 const notify = useNotify();
-const groups = ["CN", "PRIVATE", "US", "CLOUDFLARE"] as const;
+const groups = ["CN", "RU", "PRIVATE", "US", "CLOUDFLARE"] as const;
 const labels: Record<(typeof groups)[number], string> = {
   CN: "tproxyWhiteIpGroups.cn",
+  RU: "tproxyWhiteIpGroups.ru",
   PRIVATE: "tproxyWhiteIpGroups.private",
   US: "tproxyWhiteIpGroups.us",
   CLOUDFLARE: "tproxyWhiteIpGroups.cloudflare",
