@@ -59,3 +59,9 @@ Salvar grava as regras e o modo em duas requisições, e a caixa de diálogo inf
 ## Compartilhamento com a rede local
 
 **Compartilhamento de portas** faz as entradas SOCKS, HTTP e personalizadas escutarem em todas as interfaces em vez de `127.0.0.1`, para que outros dispositivos possam usar esta máquina como proxy; a porta da API permanece no loopback. Para rotear o tráfego desses dispositivos também pelo proxy transparente, use `redirect`, `tproxy` ou `tun`, ative **Encaminhamento de IP**, mantenha a interface pela qual o tráfego chega fora dos prefixos excluídos e direcione o gateway padrão dos dispositivos para esta máquina; os modos de proxy do sistema não podem fazer isso.
+
+## Bloqueio de tráfego encaminhado
+
+No Linux com TProxy e nftables, a proteção continua quando o núcleo ou o v2rayA para. Só grupos de IPs diretos e CIDRs personalizados podem passar, inclusive em interfaces excluídas. Selecionar Rússia (RU) libera esses IPs mesmo com o núcleo ativo e ignora as regras de domínio de todos os sites no mesmo IP. Sem o núcleo, as regras diretas do RoutingA não são avaliadas.
+
+Abrange TCP/UDP roteado em todas as interfaces, inclusive o encaminhamento de portas. Não cobre conexões do próprio roteador (incluindo DNS local), tráfego em ponte ou fluxos acelerados. Desative o offload de fluxos. A proteção começa quando o v2rayA instala a tabela e termina se as regras forem apagadas. Desative antes de mudar de modo ou desinstalar.

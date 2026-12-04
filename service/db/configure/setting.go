@@ -30,6 +30,7 @@ type Setting struct {
 	RouteOnly                          bool            `json:"routeOnly"`
 	PortSharing                        bool            `json:"portSharing"`
 	TransparentType                    TransparentType `json:"transparentType"`
+	ForwardKillSwitch                  bool            `json:"forwardKillSwitch"`
 	TproxyExcludedInterfaces           string          `json:"tproxyExcludedInterfaces"`
 	TunAutoRoute                       bool            `json:"tunAutoRoute"`
 	TunRouteShellType                  string          `json:"tunRouteShellType"`
