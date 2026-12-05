@@ -103,6 +103,13 @@ func TestNodeProbeRealCore(t *testing.T) {
 	if !strings.HasSuffix(result[0].Latency, "ms") || strings.HasSuffix(result[1].Latency, "ms") || requests.Load() != 1 {
 		t.Fatalf("results: %s, %s; target requests: %d", result[0].Latency, result[1].Latency, requests.Load())
 	}
+	good := &serverObj.SOCKS{Server: "127.0.0.1", Port: port, Protocol: "socks5", Username: "probe", Password: "correct"}
+	bad := *good
+	bad.Password = "wrong"
+	healthy, err := probeSubscriptionWithContext(context.Background(), []serverObj.ServerObj{&bad, good, good}, target.URL+"/custom")
+	if err != nil || !healthy || requests.Load() != 2 {
+		t.Fatalf("expected to stop at first healthy candidate: healthy=%v requests=%d err=%v", healthy, requests.Load(), err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := TestHttpLatency(ctx, nodes, time.Second, 2, false, target.URL, nil); err != context.Canceled {

@@ -35,22 +35,26 @@ func NotifyAutomation() {
 }
 
 type subscriptionSchedule struct {
-	signature                         string
-	nextUpdate, nextHealth, nextRetry time.Time
-	// retryFromOutage records that the reserved nextRetry was armed by an
-	// actual all-unavailable health result. A retry reserved before a regular
-	// fetch, or re-armed after its cancellation, must not grant the direct
-	// fallback: no outage was detected for it.
-	retryFromOutage   bool
+	signature         string
+	nextUpdate        time.Time
+	retry             recoveryStage
 	warnedUnprobeable bool
 }
+
+type recoveryStage uint8
+
+const (
+	regular recoveryStage = iota
+	retryConfigured
+	retryDirect
+)
 
 type subscriptionFetcher func(context.Context, string, bool) ([]serverObj.ServerObj, subscriptionMetadata, error)
 
 type automation struct {
 	subscriptions map[int64]*subscriptionSchedule
 	now           func() time.Time
-	probe         func(context.Context, []serverObj.ServerObj, string) []subscriptionProbeResult
+	probe         func(context.Context, []serverObj.ServerObj, string) (bool, error)
 	fetch         subscriptionFetcher
 }
 
@@ -75,18 +79,19 @@ func subscriptionPolicySignature(sub *configure.SubscriptionRaw) string {
 	return string(b)
 }
 
-func fetchSubscriptionForAutomation(ctx context.Context, address string, allowDirectFallback bool) ([]serverObj.ServerObj, subscriptionMetadata, error) {
-	client, err := subscriptionHTTPClient()
-	var nodes []serverObj.ServerObj
-	var meta subscriptionMetadata
-	if err == nil {
-		nodes, meta, err = resolveSubscriptionWithContext(ctx, address, client)
+func fetchSubscriptionForAutomation(ctx context.Context, address string, direct bool) ([]serverObj.ServerObj, subscriptionMetadata, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, subscriptionMetadata{}, err
 	}
-	if err != nil && allowDirectFallback && ctx.Err() == nil && configure.GetSettingNotNil().ProxyModeWhenSubscribe != configure.ProxyModeDirect {
-		log.Warn("[Subscriptions] Fail-safe recovery for %s: configured download route failed; retrying directly", subscriptionHost(address))
+	if direct {
+		log.Warn("[Subscriptions] Fail-safe recovery for %s: downloading directly", subscriptionHost(address))
 		return resolveSubscriptionWithContext(ctx, address, directSubscriptionClient())
 	}
-	return nodes, meta, err
+	client, err := subscriptionHTTPClient()
+	if err != nil {
+		return nil, subscriptionMetadata{}, err
+	}
+	return resolveSubscriptionWithContext(ctx, address, client)
 }
 
 func findSubscriptionByDatabaseID(id int64) (int, *configure.SubscriptionRaw) {
@@ -137,15 +142,6 @@ func subscriptionNodes(sub *configure.SubscriptionRaw) []serverObj.ServerObj {
 	return nodes
 }
 
-func anyHealthy(results []subscriptionProbeResult) bool {
-	for _, result := range results {
-		if result.err == nil {
-			return true
-		}
-	}
-	return false
-}
-
 func isIntervalMode(mode configure.SubscriptionUpdateMode) bool {
 	return mode == configure.SubscriptionUpdateAtInterval || mode == configure.SubscriptionUpdateIntervalFailsafe
 }
@@ -164,8 +160,8 @@ func (a *automation) subscriptionUnavailable(ctx context.Context, sub *configure
 		}
 	}
 	state.warnedUnprobeable = false
-	results := a.probe(ctx, nodes, probeURL)
-	return !anyHealthy(results), ctx.Err()
+	healthy, err := a.probe(ctx, nodes, probeURL)
+	return !healthy, err
 }
 
 func (a *automation) process(ctx context.Context, sub *configure.SubscriptionRaw, probeURL string) (err error) {
@@ -177,109 +173,57 @@ func (a *automation) process(ctx context.Context, sub *configure.SubscriptionRaw
 		a.subscriptions[sub.DatabaseID] = state
 	}
 
-	regularDue := !state.nextUpdate.IsZero() && !now.Before(state.nextUpdate)
-	retryDue := !state.nextRetry.IsZero() && !now.Before(state.nextRetry)
-	healthDue := !state.nextHealth.IsZero() && !now.Before(state.nextHealth)
-	interval := time.Duration(sub.FailureIntervalMinutes) * time.Minute
+	if state.nextUpdate.IsZero() || now.Before(state.nextUpdate) {
+		return nil
+	}
+	failsafe := sub.UpdateMode == configure.SubscriptionUpdateIntervalFailsafe
+	// One deadline measured from completion. Cancellation and local errors
+	// back off without promoting a retry to direct access.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("subscription update panicked: %v", recovered)
-			finished := a.now()
-			// A failed job must not leave an expired deadline spinning the worker.
-			if regularDue {
-				state.nextUpdate = time.Time{}
-				if isIntervalMode(sub.UpdateMode) {
-					state.nextUpdate = finished.Add(time.Duration(sub.UpdateIntervalMinutes) * time.Minute)
-				}
+		}
+		state.nextUpdate = time.Time{}
+		if isIntervalMode(sub.UpdateMode) {
+			minutes := sub.UpdateIntervalMinutes
+			if failsafe && (err != nil || state.retry != regular) {
+				minutes = sub.FailureIntervalMinutes
 			}
-			if !state.nextHealth.IsZero() {
-				state.nextHealth = finished.Add(interval)
-			}
-			if !state.nextRetry.IsZero() {
-				state.nextRetry = finished.Add(interval)
-			}
+			state.nextUpdate = a.now().Add(time.Duration(minutes) * time.Minute)
 		}
 	}()
-	if healthDue && !regularDue && !retryDue {
-		state.nextHealth = now.Add(interval)
-		unavailable, err := a.subscriptionUnavailable(ctx, sub, probeURL, state)
-		if err != nil {
-			state.nextHealth = a.now().Add(interval)
-			return err
-		}
-		if !unavailable {
-			state.nextHealth = a.now().Add(time.Duration(sub.FailureIntervalMinutes) * time.Minute)
-			return nil
-		}
-		retryDue = true
-		state.retryFromOutage = true
-		state.nextHealth = time.Time{}
-	}
-
-	if !regularDue && !retryDue {
-		return nil
-	}
-	if sub.UpdateMode == configure.SubscriptionUpdateIntervalFailsafe {
-		// Reserve a retry before cancellable work; a dashboard mutation must
-		// not consume the only deadline that can resume recovery. The
-		// reservation never touches retryFromOutage: only an actual
-		// all-unavailable health result arms the direct fallback, and a
-		// cancelled regular fetch therefore never promotes itself into a
-		// direct recovery attempt when its retry is re-armed below.
-		state.nextHealth = time.Time{}
-		state.nextRetry = a.now().Add(interval)
-		if regularDue {
-			state.nextUpdate = a.now().Add(time.Duration(sub.UpdateIntervalMinutes) * time.Minute)
-		}
-		defer func() {
-			if ctx.Err() != nil {
-				state.nextRetry = a.now().Add(interval)
-				if regularDue {
-					state.nextUpdate = a.now().Add(time.Duration(sub.UpdateIntervalMinutes) * time.Minute)
-				}
-			}
-		}()
-	}
-	nodes, meta, err := a.fetch(ctx, sub.Address, retryDue && state.retryFromOutage && sub.AllowDirectRecovery)
+	nodes, meta, err := a.fetch(ctx, sub.Address, failsafe && state.retry == retryDirect && sub.AllowDirectRecovery)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err == nil {
-		updated, applyErr := a.applyUpdate(ctx, sub, nodes, meta)
-		if applyErr == nil {
-			sub = updated
-			v2ray.ApiFeed.ProductMessage("catalog_changed", nil)
-		} else {
-			err = applyErr
-		}
-	}
 	if err != nil {
-		log.Warn("[Subscriptions] Update %d failed; saved candidates retained: %v", sub.DatabaseID, err)
-	}
-
-	finished := a.now()
-	if regularDue {
-		state.nextUpdate = time.Time{}
-		if isIntervalMode(sub.UpdateMode) {
-			state.nextUpdate = finished.Add(time.Duration(sub.UpdateIntervalMinutes) * time.Minute)
+		if failsafe {
+			state.retry = retryDirect
 		}
+		return err
 	}
-	if sub.UpdateMode != configure.SubscriptionUpdateIntervalFailsafe {
-		state.nextHealth, state.nextRetry = time.Time{}, time.Time{}
-		state.retryFromOutage = false
-		return nil
-	}
-	unavailable, err := a.subscriptionUnavailable(ctx, sub, probeURL, state)
+	updated, err := a.applyUpdate(ctx, sub, nodes, meta)
 	if err != nil {
 		return err
 	}
-	state.nextHealth, state.nextRetry = time.Time{}, time.Time{}
-	state.retryFromOutage = false
-	if !unavailable {
-		state.nextHealth = a.now().Add(interval)
-	} else {
-		state.nextRetry = a.now().Add(interval)
-		state.retryFromOutage = true
+	v2ray.ApiFeed.ProductMessage("catalog_changed", nil)
+	if !failsafe {
+		return nil
+	}
+	unavailable, err := a.subscriptionUnavailable(ctx, updated, probeURL, state)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case !unavailable:
+		state.retry = regular
+	case state.retry == regular:
+		state.retry = retryConfigured
+	default:
+		state.retry = retryDirect
 	}
 	return nil
 }
@@ -287,10 +231,8 @@ func (a *automation) process(ctx context.Context, sub *configure.SubscriptionRaw
 func (a *automation) nextDeadline() time.Time {
 	var next time.Time
 	for _, state := range a.subscriptions {
-		for _, candidate := range []time.Time{state.nextUpdate, state.nextHealth, state.nextRetry} {
-			if !candidate.IsZero() && (next.IsZero() || candidate.Before(next)) {
-				next = candidate
-			}
+		if candidate := state.nextUpdate; !candidate.IsZero() && (next.IsZero() || candidate.Before(next)) {
+			next = candidate
 		}
 	}
 	return next

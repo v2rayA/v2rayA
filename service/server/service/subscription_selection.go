@@ -1,13 +1,5 @@
 package service
 
-import (
-	"sync"
-	"time"
-)
+import "sync"
 
 var ConfigurationMu sync.Mutex
-
-type subscriptionProbeResult struct {
-	latency time.Duration
-	err     error
-}
