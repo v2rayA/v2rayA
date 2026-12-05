@@ -19,8 +19,9 @@ type OutboundSetting struct {
 	Type          ObservatoryType `json:"type"`
 	// Selected is the share link of the member the group routes through
 	// alone; empty means every member, balanced by the observatory. A link
-	// that matches no member is ignored, so a removed or renamed node
-	// falls back to balancing instead of breaking the group.
+	// that matches no member is ignored, so a removed node falls back to
+	// balancing instead of breaking the group. Subscription updates migrate
+	// the link when they can unambiguously remap the selected member.
 	Selected string `json:"selected,omitempty"`
 }
 
