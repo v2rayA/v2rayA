@@ -96,6 +96,14 @@ func executeRun(cmd *base.Command, args []string) {
 		fmt.Println("Failed to start:", err)
 		os.Exit(-1)
 	}
+	if path := os.Getenv("V2RAYA_PROBE_SOCKET"); path != "" {
+		listener, err := listenForProbes(server, path)
+		if err != nil {
+			log.Print("Node checks unavailable: ", err)
+		} else {
+			defer listener.Close()
+		}
+	}
 
 	// xray 启动后，获取路由 dispatcher 并启动 DNS 模块（如配置了 dns_module）
 	if err := startDnsModuleWithXray(configFiles, server); err != nil {

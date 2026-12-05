@@ -261,6 +261,7 @@ describe("proxy node management", () => {
     expect(api.getNodeLatency).toHaveBeenCalledWith(
       [{ id: 1, _type: "subscriptionServer", sub: 0 }],
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(model.listed.value[0].pingLatency).toBe("20ms");
     expect(model.testing.value).toBe(false);

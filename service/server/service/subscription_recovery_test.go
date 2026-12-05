@@ -307,6 +307,14 @@ func TestSubscriptionRecoveryFallbackKeepsTimeout(t *testing.T) {
 	}
 }
 
+func probeSubscriptionServer(node serverObj.ServerObj, url string, timeout time.Duration) (bool, error) {
+	ok, err := anyReachable(context.Background(), []serverObj.ServerObj{node}, url, timeout)
+	if err == nil && !ok {
+		err = errors.New("unavailable")
+	}
+	return ok, err
+}
+
 func TestProbeWithCurrentCore(t *testing.T) {
 	if os.Getenv("V2RAYA_V2RAY_BIN") == "" {
 		t.Skip("set V2RAYA_V2RAY_BIN to run real-core tests")

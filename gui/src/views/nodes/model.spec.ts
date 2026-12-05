@@ -76,7 +76,12 @@ describe("latency testing", () => {
       nodes.touch.value.subscriptions[0].servers[0],
     ];
     const pending = nodes.testAll(rows, "Testing");
-    expect(rows.map((r) => r.pingLatency)).toEqual(["Testing", "Testing"]);
+    const progress = request.mock.calls[0][2];
+    progress({ _type: "server", id: 2 });
+    expect(rows.map((r) => r.pingLatency)).toEqual(["Testing", ""]);
+    progress({ _type: "server", id: 2, pingLatency: "25ms" });
+    progress({ _type: "subscriptionServer", sub: 0, id: 1 });
+    expect(rows.map((r) => r.pingLatency)).toEqual(["25ms", "Testing"]);
     expect(untouched.pingLatency).toBe("");
     expect(request).toHaveBeenCalledExactlyOnceWith(
       [
@@ -84,6 +89,7 @@ describe("latency testing", () => {
         { _type: "subscriptionServer", id: 1, sub: 0 },
       ],
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     await pending;
     expect(rows.map((r) => r.pingLatency)).toEqual(["25ms", "8ms"]);
