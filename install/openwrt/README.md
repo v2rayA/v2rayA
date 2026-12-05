@@ -1,0 +1,26 @@
+# Opt-in updates for packaged OpenWrt builds
+
+This integration is for packagers who ship the service, embedded UI and matching v2raya_core in one v2raya package plus a matching luci-app-v2raya package. Ordinary v2rayA builds keep the weekly release check. The project does not select a distribution feed or signing key.
+
+## Packager contract
+
+- Build the service with `-X github.com/v2rayA/v2rayA/conf.OpenWrtUpdater=enabled` in the Go linker flags. Set both binary versions to the package version, optionally followed by a dot and a revision identifier. Use numeric `major.minor.patch-rN` versions.
+- Install `v2raya-update` as root-owned executable `/usr/libexec/v2raya-update`. Use a root-only `/etc/v2raya-update` directory. Provision `feed` there with a single HTTPS base URL and pin the public key as `feed.pub` for usign or `feed.pem.pub` for APK. The local package manager must also trust the key. Preserve this directory across package replacement. Never place it inside the application database directory.
+- Serve a dedicated signed index containing just the matching pair under `<base>/24.10/<DISTRIB_ARCH>/` or `<base>/25.12/<DISTRIB_ARCH>/`. Use standard opkg or APK filenames. Run `bash archive-release.sh DIRECTORY VERSION opkg` or `bash archive-release.sh DIRECTORY VERSION apk` before publishing each index. Keep each immutable `archive/VERSION/` alongside later releases. The worker downloads the exact installed pair for rollback.
+- Use the v2raya UCI section named config, procd service v2raya and database directory `/etc/v2raya`. At the beginning of start_service in the init script, skip premature package-hook starts during a transaction.
+
+```sh
+if [ -e /etc/v2raya-update/transaction/pending ] && [ ! -e /var/run/v2raya-update/start ]; then
+    return 0
+fi
+```
+
+The worker needs the OpenWrt package manager, nftables, fw4 with standard includes and startup order, flock, setsid, wget with CA certificates, jsonfilter, SHA-256 utilities, LuCI, ip-full, kmod-nft-tproxy and the v2ray GeoIP and GeoSite packages. Test the package hooks on a disposable router before deployment.
+
+## Operator behaviour
+
+The setting defaults to off. On a supported build with one administrator, manual and scheduled checks use the same policy. By default checks run at startup and every seven days. Once enabled, a check may start installation. A busy check, a missing archive, failed signature checks or insufficient storage or memory must not interrupt a running service.
+
+With the forwarding kill switch enabled, flow offload or a missing live guard defers installation. The installer blocks routed clients and LAN DNS before stopping the service. Local management and router-originated connections remain available. Connections can break. The temporary block is released only after health checks and restoration of the normal guard. If both installation and recovery fail, clients can remain offline until repair.
+
+Keep the transaction directory and inspect `logread | grep v2raya-update` and `/etc/v2raya-update/result` from the local network or console. After correcting the fault, with a pending transaction and no active worker, retry offline recovery using `/etc/v2raya-update/transaction/worker boot`. Deleting the firewall include manually can expose clients. See [capture checks and limitations](tests/guard.md).

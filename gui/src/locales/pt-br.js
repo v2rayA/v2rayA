@@ -1,4 +1,37 @@
 export default {
+  appUpdate: {
+    guardTitle: "Status do Kill Switch",
+    on: "Ativado",
+    off: "Desativado",
+    unknown: "Proteção não confirmada",
+    guardSummary:
+      "O Kill Switch ajuda a evitar a exposição do IP público dos dispositivos conectados durante a atualização.",
+    guardHint:
+      "Quando o proxy fica indisponível, o roteador bloqueia conexões TCP e UDP diretas dos clientes. Grupos de IPs diretos e sub-redes personalizadas normalmente são exceções. Solicitações do próprio roteador, inclusive DNS, ficam fora da proteção. Desative o flow offloading.",
+    title: "Atualizar o aplicativo automaticamente",
+    hint: "Instalar versões assinadas do v2rayA. A conexão pode cair brevemente durante a instalação.",
+    checked: "Última verificação",
+    result: "Última atualização",
+    check: "Verificar atualizações",
+    status: {
+      checking: "Verificando atualizações",
+      current: "Versão atualizada",
+      available: "Atualização disponível",
+      download: "Baixando pacotes",
+      space: "Espaço ou memória insuficiente",
+      signature: "Falha na assinatura ou integridade",
+      network: "Repositório indisponível",
+      incompatible: "Pacotes incompatíveis ou dependências ausentes",
+      deferred: "Atualização adiada",
+      install: "Instalando atualização",
+      health: "Verificando o serviço",
+      success: "Atualização concluída",
+      rollback: "Revertendo",
+      restored: "Versão anterior restaurada",
+      failed: "Falha na restauração",
+      blocked: "Versão bloqueada após reversão",
+    },
+  },
   nodeProbe: {
     mode: "Modo de verificação dos nós",
     server: "Até o servidor",

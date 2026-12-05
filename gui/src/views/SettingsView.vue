@@ -29,6 +29,7 @@ import {
   transparentModes as transparentModeItems,
   transparentTypes as transparentTypeItems,
 } from "./settings/options";
+import AppUpdate from "./settings/AppUpdate.vue";
 import AboutDialog from "./settings/AboutDialog.vue";
 import SettingChoice from "./settings/SettingChoice.vue";
 import SettingRow from "./settings/SettingRow.vue";
@@ -388,6 +389,8 @@ defineExpose({ sync: () => settings.load() });
           </div>
         </v-expand-transition>
       </v-list>
+
+      <AppUpdate v-if="store.version?.openWrtUpdates" />
 
       <v-list class="mb-4" bg-color="surface-container-low" rounded="xl">
         <v-list-subheader>{{ t("nodeProbe.title") }}</v-list-subheader>

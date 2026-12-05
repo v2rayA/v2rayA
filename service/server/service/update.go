@@ -34,7 +34,11 @@ func CheckUpdate() (found bool, remote string, err error) {
 		return false, "", errors.New("update check in progress")
 	}
 	defer checking.Store(false)
-	found, remote, err = checkUpstream()
+	if conf.OpenWrtUpdater == "enabled" {
+		found, remote, err = checkOpenWrt()
+	} else {
+		found, remote, err = checkUpstream()
+	}
 	if err == nil {
 		release.Lock()
 		release.found, release.remote = found, remote

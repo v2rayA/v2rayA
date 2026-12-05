@@ -43,6 +43,7 @@ func GetVersion(ctx *gin.Context) {
 
 	found, remote := updates.UpdateVersion()
 	common.ResponseSuccess(ctx, gin.H{
+		"openWrtUpdates":   updates.OpenWrtUpdates(),
 		"version":          conf.Version,
 		"foundNew":         found,
 		"remoteVersion":    remote,

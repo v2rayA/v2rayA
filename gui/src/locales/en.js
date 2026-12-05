@@ -1,4 +1,37 @@
 export default {
+  appUpdate: {
+    guardTitle: "Kill Switch status",
+    on: "On",
+    off: "Off",
+    unknown: "Protection unverified",
+    guardSummary:
+      "Kill Switch helps prevent connected devices from exposing their public IP during updates.",
+    guardHint:
+      "While the proxy is unavailable, the router blocks direct TCP and UDP connections from clients. Direct IP groups and custom subnets are normally exempt. The router’s own requests, including DNS, are outside this protection. Disable flow offloading.",
+    title: "Automatically update the application",
+    hint: "Install signed v2rayA releases. Connections may briefly drop during installation.",
+    checked: "Last check",
+    result: "Last update",
+    check: "Check for updates",
+    status: {
+      checking: "Checking for updates",
+      current: "Up to date",
+      available: "Update available",
+      download: "Downloading packages",
+      space: "Not enough storage or memory",
+      signature: "Signature or integrity check failed",
+      network: "Feed unavailable",
+      incompatible: "Incompatible packages or missing dependencies",
+      deferred: "Update deferred",
+      install: "Installing update",
+      health: "Checking service health",
+      success: "Updated successfully",
+      rollback: "Rolling back",
+      restored: "Previous version restored",
+      failed: "Recovery failed",
+      blocked: "Version blocked after rollback",
+    },
+  },
   nodeProbe: {
     mode: "Node check mode",
     server: "To server",
