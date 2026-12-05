@@ -2,8 +2,7 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch } from "vue";
 import dayjs from "dayjs";
 import {
-  getHttpLatency,
-  getPingLatency,
+  getNodeLatency,
   getTouch,
   putOutboundConnections,
 } from "@/api";
@@ -55,13 +54,19 @@ export function rowKey(row: Selectable): string {
 
 const latencyOf = (row: Row) => parseInt(row.pingLatency);
 
-/** compareLatency sorts numbers ascending and puts untested rows last, whatever the direction. */
+/** compareLatency sorts measured rows by latency and puts the rest (untested, testing, failed) last, whatever the direction; those compare equal, so a stable sort keeps their order. */
 export function compareLatency(a: Row, b: Row, asc = true): number {
   const x = latencyOf(a);
   const y = latencyOf(b);
-  if (isNaN(x)) return 1;
-  if (isNaN(y)) return -1;
+  if (isNaN(x) || isNaN(y)) return Number(isNaN(x)) - Number(isNaN(y));
   return asc ? x - y : y - x;
+}
+
+/** latencyFailed holds when the last test finished without a time: TIMEOUT or another error the backend returned. */
+export function latencyFailed(row: Row, testing: string): boolean {
+  return (
+    !!row.pingLatency && row.pingLatency !== testing && isNaN(latencyOf(row))
+  );
 }
 
 /** compareConnection puts connected rows first, then by latency. */
@@ -92,8 +97,8 @@ export function useNodes() {
   const ready = ref(false);
   // a response that lands after the page is gone must not overwrite what the
   // next page has since written to the store
-  let disposed = false;
-  if (getCurrentScope()) onScopeDispose(() => (disposed = true));
+  const probes = new AbortController();
+  if (getCurrentScope()) onScopeDispose(() => probes.abort());
 
   const connected = computed<Which[]>(() => touch.value.connectedServer ?? []);
   /** the groups each node is a member of, by whichKey: a long list asks for every row */
@@ -114,7 +119,7 @@ export function useNodes() {
       .filter((x): x is { which: Which; row: Row } => x.row !== null),
   );
   function apply(res: TouchResponse) {
-    if (disposed) return;
+    if (probes.signal.aborted) return;
     const next = res.touch;
     next.subscriptions.forEach((s, i) => {
       s.status = dayjs(s.status)
@@ -191,24 +196,28 @@ export function useNodes() {
 
   async function testAll(
     rows: Row[],
-    http: boolean,
     testingText: string,
   ): Promise<void> {
     const whiches = rows.map(
       (r) => ({ ...whichOf(r), sub: r.sub ?? null }) as Which,
     );
+    const previous = rows.map((r) => r.pingLatency);
     rows.forEach((r) => (r.pingLatency = testingText));
     try {
-      const res = await (http
-        ? getHttpLatency(whiches)
-        : getPingLatency(whiches));
+      const res = await getNodeLatency(whiches, probes.signal);
+      if (probes.signal.aborted) return;
       for (const w of res.whiches) {
         const row = locate(touch.value, w);
         if (row) row.pingLatency = w.pingLatency ?? "";
       }
     } catch (err) {
+      if (probes.signal.aborted) return;
       rows.forEach((r) => (r.pingLatency = ""));
       throw err;
+    } finally {
+      rows.forEach((r, i) => {
+        if (r.pingLatency === testingText) r.pingLatency = previous[i] ?? "";
+      });
     }
   }
 

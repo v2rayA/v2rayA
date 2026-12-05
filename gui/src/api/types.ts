@@ -34,6 +34,7 @@ export interface TouchSubscription {
   id: number;
   _type: TouchType;
   remarks?: string;
+  profileTitle?: string;
   host: string;
   address: string;
   status: string;
@@ -44,6 +45,7 @@ export interface TouchSubscription {
   updateIntervalMinutes?: number;
   failureIntervalMinutes?: number;
   allowDirectRecovery?: boolean;
+  nodeDns?: string;
 }
 
 /** touch.Touch */

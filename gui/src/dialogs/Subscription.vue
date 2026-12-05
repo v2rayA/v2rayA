@@ -6,6 +6,7 @@ import { patchSubscription } from "@/api";
 import { errorText } from "@/api/errors";
 import type { TouchSubscription } from "@/api/types";
 import { useNotify } from "@/composables/useNotify";
+import { subscriptionName } from "@/views/subscriptions/model";
 
 defineOptions({ name: "SubscriptionDialog" });
 const props = defineProps<{ subscription: TouchSubscription }>();
@@ -21,6 +22,7 @@ const form = reactive({
   allowDirectRecovery: false,
   ...props.subscription,
   servers: [],
+  nodeDns: props.subscription.nodeDns || "auto",
 });
 const updateModes = computed(() => [
   { value: "disabled", title: t("subscription.updateModes.disabled") },
@@ -65,6 +67,7 @@ const intervalRule = (minimum: number) => (v: unknown) =>
 
 async function save() {
   if (saving.value) return;
+  form.nodeDns = form.nodeDns.trim() || "auto";
   if (!(await validation.value?.validate())?.valid) return;
   saving.value = true;
   try {
@@ -85,6 +88,9 @@ async function save() {
       <v-card-title class="md3-headline-small pa-0">
         {{ t("configureSubscription.title") }}
       </v-card-title>
+      <v-card-subtitle class="text-wrap" dir="auto">{{
+        subscriptionName(subscription)
+      }}</v-card-subtitle>
     </v-card-item>
     <v-card-text class="px-6">
       <v-form ref="validation" @submit.prevent="save">
@@ -101,6 +107,15 @@ async function save() {
         <v-text-field
           v-model="form.remarks"
           :label="t('subscription.remarks')"
+        />
+        <v-text-field
+          v-model="form.nodeDns"
+          class="node-dns mb-4"
+          :label="t('subscription.nodeDns')"
+          :hint="t('subscription.nodeDnsHint')"
+          placeholder="auto"
+          persistent-hint
+          dir="ltr"
         />
         <v-select
           v-model="form.updateMode"

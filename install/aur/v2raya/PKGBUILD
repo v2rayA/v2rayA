@@ -8,22 +8,20 @@ arch=('i686' 'pentium4' 'x86_64' 'arm' 'armv7h' 'armv6h' 'aarch64' 'loong64')
 url="https://github.com/v2rayA/v2rayA"
 license=('AGPL3')
 depends=('glibc')
-makedepends=('git' 'go>=2:1.26.0-1' 'nodejs>=24' 'yarn')
-# source=("$pkgname-$pkgver.zip::https://github.com/v2rayA/v2rayA/archive/refs/tags/v$pkgver.zip")
-# sha512sums=('SKIP')
+makedepends=('go>=2:1.26.0-1' 'nodejs>=24' 'yarn')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/v2rayA/v2rayA/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('{{sha256sums}}')
 backup=("etc/default/v2raya")
 
 build() {
-    [ -d "$srcdir/v2rayA-$pkgver" ] && rm -rf "$srcdir/v2rayA-$pkgver"
-    git clone --depth 1 --branch "v$pkgver" "https://github.com/v2rayA/v2rayA.git" "$srcdir/v2rayA-$pkgver" >/dev/null 2>&1
     cd "$srcdir/v2rayA-$pkgver/gui"
     yarn --check-files --ignore-engines
     OUTPUT_DIR="$srcdir/v2rayA-$pkgver/service/server/router/web" yarn --ignore-engines build
     export GOPROXY=https://proxy.golang.org,direct
     cd "$srcdir/v2rayA-$pkgver/service"
-    go build -trimpath -ldflags '-X github.com/v2rayA/v2rayA/conf.Version='$pkgver' -s -w' -o v2raya
+    go build -trimpath -ldflags "-X github.com/v2rayA/v2rayA/conf.Version=$pkgver -s -w" -o v2raya
     cd "$srcdir/v2rayA-$pkgver/core"
-    go build -trimpath -ldflags "-X main.Version='$pkgver' -s -w" -o v2raya_core ./main
+    go build -trimpath -ldflags "-X main.Version=$pkgver -s -w" -o v2raya_core ./main
     cd "$srcdir/v2rayA-$pkgver/"
 
     # generate default config

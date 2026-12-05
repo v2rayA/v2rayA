@@ -147,7 +147,7 @@ func TestSubscriptionNameFallbackDoesNotCollapseTwoSelections(t *testing.T) {
 		}
 	}
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{namedTestServer(t, 10003, "same")}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{namedTestServer(t, 10003, "same")}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	refs := configure.GetConnectedServersByOutbound("proxy").Get()
@@ -173,7 +173,7 @@ func TestSubscriptionRemapsOneNodeInMultipleGroups(t *testing.T) {
 				name = old.Servers[0].ServerObj.GetName()
 			}
 			replacement := namedTestServer(t, 10002, name)
-			if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{replacement}, "", false); err != nil {
+			if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{replacement}, subscriptionMetadata{}, false); err != nil {
 				t.Fatal(err)
 			}
 			wantID, wantNodes := 2, 2
@@ -208,7 +208,7 @@ func TestSubscriptionUpdateMigratesPinnedSelectionAfterCredentialRotation(t *tes
 	}
 
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := configure.GetOutboundSetting("proxy").Selected; got != newNode.ExportToURL() {
@@ -253,7 +253,7 @@ func TestSubscriptionUpdateMigratesPinnedSelectionInEveryGroup(t *testing.T) {
 	}
 
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, group := range []string{"proxy", secondGroup} {
@@ -278,7 +278,7 @@ func TestSubscriptionUpdateMigratesPinnedSelectionByUniqueName(t *testing.T) {
 	}
 
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := configure.GetOutboundSetting("proxy").Selected; got != newNode.ExportToURL() {
@@ -302,7 +302,7 @@ func TestSubscriptionUpdateDoesNotMovePinnedSelectionOnAmbiguousRemap(t *testing
 	}
 
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newA, newB}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newA, newB}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := configure.GetOutboundSetting("proxy").Selected; got != oldNode.ExportToURL() {
@@ -337,7 +337,7 @@ func TestSubscriptionUpdateLeavesAnotherPinnedMemberUnchanged(t *testing.T) {
 	}
 
 	old = configure.GetSubscription(0)
-	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode1, node2}, "", false); err != nil {
+	if err := storeSubscriptionUpdate(0, old, []serverObj.ServerObj{newNode1, node2}, subscriptionMetadata{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := configure.GetOutboundSetting("proxy").Selected; got != node2.ExportToURL() {

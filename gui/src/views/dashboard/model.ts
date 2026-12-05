@@ -1,10 +1,10 @@
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, onScopeDispose, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import dayjs from "dayjs";
 import "@/plugins/dayjs";
 import {
   deleteV2ray,
-  getPingLatency,
+  getNodeLatency,
   getTouch,
   postV2ray,
   putOutboundConnections,
@@ -38,7 +38,10 @@ import { locate, runningOf, sameWhich } from "@/views/nodes/model";
 import { parseQuota } from "@/lib/quota";
 import { useSettings, type SettingForm } from "@/views/settings/model";
 import type { SubscriptionAction } from "@/views/proxies/model";
-import { useSubscriptions } from "@/views/subscriptions/model";
+import {
+  subscriptionName,
+  useSubscriptions,
+} from "@/views/subscriptions/model";
 
 export interface DashboardMember {
   key: string;
@@ -60,6 +63,8 @@ function parseMs(text: string): number | undefined {
 
 // The backend formats both quota values in GiB.
 export function useDashboard() {
+  const probes = new AbortController();
+  onScopeDispose(() => probes.abort());
   const store = useAppStore();
   const { t, locale } = useI18n();
   const notify = useNotify();
@@ -140,6 +145,7 @@ export function useDashboard() {
             : locale.value;
       return {
         ...subscription,
+        name: subscriptionName(subscription),
         usage: quota,
         summary: quota
           ? [
@@ -308,11 +314,11 @@ export function useDashboard() {
     if (!member || testing.value) return;
     testing.value = member.key;
     try {
-      const result = await getPingLatency([member.which]);
+      const result = await getNodeLatency([member.which], probes.signal);
       const latency = result.whiches[0]?.pingLatency;
       if (latency) measured.value.set(member.key, latency);
     } catch (err) {
-      notify.warning(errorText(err));
+      if (!probes.signal.aborted) notify.warning(errorText(err));
     } finally {
       testing.value = undefined;
     }
@@ -323,14 +329,17 @@ export function useDashboard() {
     if (!members.value.length || testing.value) return;
     testing.value = "all";
     try {
-      const result = await getPingLatency(members.value.map((m) => m.which));
+      const result = await getNodeLatency(
+        members.value.map((m) => m.which),
+        probes.signal,
+      );
       for (const which of result.whiches) {
         const member = members.value.find((m) => sameWhich(m.which, which));
         if (member && which.pingLatency)
           measured.value.set(member.key, which.pingLatency);
       }
     } catch (err) {
-      notify.warning(errorText(err));
+      if (!probes.signal.aborted) notify.warning(errorText(err));
     } finally {
       testing.value = undefined;
     }
@@ -366,7 +375,7 @@ export function useDashboard() {
           {
             title: t("sharing.subscriptionTitle"),
             link,
-            name: subscription.remarks || subscription.host,
+            name: subscriptionName(subscription),
             type: subscription._type,
           },
           { width: 420 },
