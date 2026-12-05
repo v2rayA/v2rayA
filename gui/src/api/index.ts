@@ -43,10 +43,14 @@ interface AppUpdateStatus {
   status: string;
   result: string;
 }
-export const appUpdate = (method: "get" | "post" | "put", enabled?: boolean) =>
+export const appUpdate = (
+  method: "get" | "post" | "put" | "install",
+  enabled?: boolean,
+) =>
   call<AppUpdateStatus>({
     url: "appUpdate",
-    method,
+    method: method === "install" ? "post" : method,
+    params: method === "install" ? { install: true } : undefined,
     data: method === "put" ? { enabled } : undefined,
   });
 

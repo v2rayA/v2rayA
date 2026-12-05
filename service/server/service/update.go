@@ -29,13 +29,17 @@ func UpdateVersion() (bool, string) {
 	return release.found, release.remote
 }
 
-func CheckUpdate() (found bool, remote string, err error) {
+func CheckUpdate() (bool, string, error) {
+	return CheckAppUpdate(false)
+}
+
+func CheckAppUpdate(installOnce bool) (found bool, remote string, err error) {
 	if !checking.CompareAndSwap(false, true) {
 		return false, "", errors.New("update check in progress")
 	}
 	defer checking.Store(false)
 	if conf.OpenWrtUpdater == "enabled" {
-		found, remote, err = checkOpenWrt()
+		found, remote, err = checkOpenWrt(installOnce)
 	} else {
 		found, remote, err = checkUpstream()
 	}

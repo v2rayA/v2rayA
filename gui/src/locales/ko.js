@@ -13,6 +13,7 @@ export default {
     checked: "마지막 확인",
     result: "마지막 업데이트",
     check: "업데이트 확인",
+    installNow: "지금 업데이트",
     status: {
       checking: "확인 중",
       current: "최신 버전입니다",

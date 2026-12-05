@@ -19,7 +19,7 @@ The worker needs the OpenWrt package manager, nftables, fw4 with standard includ
 
 ## Operator behaviour
 
-The setting defaults to off. On a supported build with one administrator, manual and scheduled checks use the same policy. By default checks run at startup and every seven days. Once enabled, a check may start installation. A busy check, a missing archive, failed signature checks or insufficient storage or memory must not interrupt a running service.
+The setting defaults to off. When a newer release is available, **Update now** installs it once with the same signature, space, guard and rollback checks. The automatic update preference stays unchanged. On a supported build with one administrator, manual and scheduled checks use the same policy. By default checks run at startup and every seven days. Once enabled, a check may start installation. A busy check, a missing archive, failed signature checks or insufficient storage or memory must not interrupt a running service.
 
 With the forwarding kill switch enabled, flow offload or a missing live guard defers installation. The installer blocks routed clients and LAN DNS before stopping the service. Local management and router-originated connections remain available. Connections can break. The temporary block is released only after health checks and restoration of the normal guard. If both installation and recovery fail, clients can remain offline until repair.
 

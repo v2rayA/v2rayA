@@ -12,6 +12,7 @@ export default {
     checked: "上次检查",
     result: "上次更新",
     check: "检查更新",
+    installNow: "立即更新",
     status: {
       checking: "正在检查更新",
       current: "已是最新版本",

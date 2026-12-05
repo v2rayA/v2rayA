@@ -13,6 +13,7 @@ export default {
     checked: "آخرین بررسی",
     result: "آخرین به‌روزرسانی",
     check: "بررسی به‌روزرسانی",
+    installNow: "اکنون به‌روزرسانی کنید",
     status: {
       checking: "در حال بررسی",
       current: "نسخه به‌روز است",

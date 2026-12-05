@@ -13,6 +13,7 @@ export default {
     checked: "Last check",
     result: "Last update",
     check: "Check for updates",
+    installNow: "Update now",
     status: {
       checking: "Checking for updates",
       current: "Up to date",

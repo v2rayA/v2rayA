@@ -72,3 +72,36 @@ test("saves the opt-in independently and requests a signed feed check", async ()
     wrapper.unmount();
   }
 });
+
+test.each([false, true])(
+  "installs once with auto-update %s",
+  async (enabled) => {
+    const api = vi.mocked(appUpdate);
+    api.mockClear();
+    api.mockResolvedValue({
+      enabled,
+      current: "1",
+      remote: "2",
+      checked: "",
+      status: "available",
+      result: "",
+    });
+    const wrapper = mountWithApp(AppUpdate);
+    try {
+      await flushPromises();
+      const install = wrapper
+        .findAll("button")
+        .find((b) => b.text() === "Update now");
+      expect(install).toBeDefined();
+      await install!.trigger("click");
+      await flushPromises();
+      expect(api.mock.calls).toEqual([
+        ["get", undefined],
+        ["install", undefined],
+      ]);
+      expect(wrapper.text()).not.toContain("Update now");
+    } finally {
+      wrapper.unmount();
+    }
+  },
+);

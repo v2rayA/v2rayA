@@ -76,7 +76,7 @@ func SetAppUpdate(enabled bool) error {
 	return os.WriteFile(updateDir+"enabled", []byte(value), 0600)
 }
 
-func checkOpenWrt() (bool, string, error) {
+func checkOpenWrt(installOnce bool) (bool, string, error) {
 	if !OpenWrtUpdates() {
 		return false, "", errors.New("missing OpenWrt update helper")
 	}
@@ -84,6 +84,10 @@ func checkOpenWrt() (bool, string, error) {
 	if configure.GetSettingNotNil().ForwardKillSwitch {
 		action = "check-guarded"
 	}
-	err := exec.Command(updateTool, action).Run()
+	cmd := exec.Command(updateTool, action)
+	if installOnce {
+		cmd.Args = append(cmd.Args, "once")
+	}
+	err := cmd.Run()
 	return updateValue(updateRun+"available") == "1", updateValue(updateRun + "remote"), err
 }

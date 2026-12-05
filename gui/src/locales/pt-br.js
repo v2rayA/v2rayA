@@ -13,6 +13,7 @@ export default {
     checked: "Última verificação",
     result: "Última atualização",
     check: "Verificar atualizações",
+    installNow: "Atualizar agora",
     status: {
       checking: "Verificando atualizações",
       current: "Versão atualizada",
