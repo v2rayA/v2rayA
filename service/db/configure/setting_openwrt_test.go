@@ -35,3 +35,9 @@ func TestMigrateOpenWrtBridgeExclusion(t *testing.T) {
 		})
 	}
 }
+
+func TestForwardKillSwitchDefaultsOff(t *testing.T) {
+	if NewSetting().ForwardKillSwitch {
+		t.Fatal("forwarding kill switch must be enabled explicitly")
+	}
+}
