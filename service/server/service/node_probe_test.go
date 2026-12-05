@@ -87,7 +87,7 @@ func TestNodeProbeRealCore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = configure.RemoveServers([]int{base, base + 1}) })
 	nodes := []*configure.Which{{NodeRef: configure.NodeRef{TYPE: configure.ServerType, ID: base + 1}}, {NodeRef: configure.NodeRef{TYPE: configure.ServerType, ID: base + 2}}}
-	ping, err := Ping(nodes, time.Second)
+	ping, err := Ping(nodes, time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestNodeProbeRealCore(t *testing.T) {
 			t.Fatalf("open port failed: %s", node.Latency)
 		}
 	}
-	result, err := TestHttpLatency(context.Background(), nodes, time.Second, 2, false, target.URL+"/custom")
+	result, err := TestHttpLatency(context.Background(), nodes, time.Second, 2, false, target.URL+"/custom", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestNodeProbeRealCore(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := TestHttpLatency(ctx, nodes, time.Second, 2, false, target.URL); err != context.Canceled {
+	if _, err := TestHttpLatency(ctx, nodes, time.Second, 2, false, target.URL, nil); err != context.Canceled {
 		t.Fatalf("cancel: %v", err)
 	}
 	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), time.Second)

@@ -24,7 +24,20 @@ import (
 
 const HttpTestURL = "https://gstatic.com/generate_204"
 
-func Ping(which []*configure.Which, timeout time.Duration) (_ []*configure.Which, err error) {
+type ProbeProgress func(configure.Which)
+
+func (report ProbeProgress) send(w *configure.Which, started bool) {
+	if report == nil {
+		return
+	}
+	event := configure.Which{NodeRef: w.NodeRef}
+	if !started {
+		event.Latency = w.Latency
+	}
+	report(event)
+}
+
+func Ping(which []*configure.Which, timeout time.Duration, report ProbeProgress) (_ []*configure.Which, err error) {
 	var whiches = configure.NewWhiches(which)
 	// Deduplicate whiches to Ping
 	which = whiches.GetNonDuplicated()
@@ -42,7 +55,9 @@ func Ping(which []*configure.Which, timeout time.Duration) (_ []*configure.Which
 		}
 		wg.Add(1)
 		go func(i int) {
+			report.send(which[i], true)
 			_ = which[i].PingWithDialer(loc, timeout, dialer)
+			report.send(which[i], false)
 			wg.Done()
 		}(i)
 	}
@@ -102,7 +117,7 @@ func addHosts(tmpl *v2ray.Template, vms []serverObj.ServerObj) {
 	wg.Wait()
 }
 
-func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string) ([]*configure.Which, error) {
+func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string, report ProbeProgress) ([]*configure.Which, error) {
 	if err := ValidateNodeProbe("proxy", customTestUrl); err != nil {
 		return nil, err
 	}
@@ -236,7 +251,9 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 				return
 			}
 			defer func() { <-cc; wg.Done() }()
+			report.send(which[i], true)
 			httpLatency(ctx, which[i], inboundPortMap[i], timeout, customTestUrl)
+			report.send(which[i], false)
 			if showLog {
 				log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
 			}
