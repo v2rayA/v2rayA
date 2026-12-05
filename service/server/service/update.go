@@ -2,16 +2,48 @@ package service
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/conf"
 )
 
-func CheckUpdate() (foundNew bool, remoteVersion string, err error) {
+var checking atomic.Bool
+var release struct {
+	sync.RWMutex
+	found  bool
+	remote string
+}
+
+func UpdateVersion() (bool, string) {
+	release.RLock()
+	defer release.RUnlock()
+	return release.found, release.remote
+}
+
+func CheckUpdate() (found bool, remote string, err error) {
+	if !checking.CompareAndSwap(false, true) {
+		return false, "", errors.New("update check in progress")
+	}
+	defer checking.Store(false)
+	found, remote, err = checkUpstream()
+	if err == nil {
+		release.Lock()
+		release.found, release.remote = found, remote
+		release.Unlock()
+	}
+	return
+}
+
+func checkUpstream() (foundNew bool, remoteVersion string, err error) {
 	arch := runtime.GOARCH
 	switch arch {
 	case "386":
@@ -21,7 +53,13 @@ func CheckUpdate() (foundNew bool, remoteVersion string, err error) {
 	case "mipsle":
 		arch = "mips32le"
 	}
-	resp, err := http.Get("https://raw.githubusercontent.com/v2rayA/v2raya-apt/master/dists/v2raya/main/binary-" + arch + "/Packages")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://raw.githubusercontent.com/v2rayA/v2raya-apt/master/dists/v2raya/main/binary-" + arch + "/Packages", nil)
+	if err != nil {
+		return
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return
 	}
