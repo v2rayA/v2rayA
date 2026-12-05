@@ -121,8 +121,46 @@ can_install() {
     [ "$install_mode" = once ] || [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ]
 }
 
+# Anonymous RSS is only an estimate. File-backed pages may already count
+# towards MemAvailable. Never authorize a download on the estimate alone.
+reclaimable() {
+    local pid
+    for pid in $(pidof v2raya v2raya_core); do
+        awk '/^RssAnon:/ {print $2}' "/proc/$pid/status" 2>/dev/null || :
+    done | awk '{s+=$1} END {print s+0}'
+}
+
+check_flash() {
+    local db installed
+    db=$(du -sk /etc/v2raya | awk '{print $1}')
+    installed=$(awk 'FNR==NR {a+=$5;next} {b+=$5} END {print int((a>b?a:b)/1024)}' "$old/meta" "$next/meta")
+    # One snapshot, room to install either version and 4 MiB for metadata.
+    [ -n "$db" ] && [ "$(free_kb "$state")" -gt "$(($1+installed+db+4096))" ] || fail space
+}
+
+download_kb() { awk '{s+=$4} END {print int(s/1024)+4096}' "$next/meta"; }
+
+check_projected() {
+    local available
+    available=$(memory)
+    [ "$(free_kb /tmp)" -gt "$1" ] || fail space
+    # Allow 12 MiB for guard setup and fluctuations in the estimated reclaim.
+    [ "$available" -gt "$(($1+24576))" ] ||
+        [ "$((available+$(reclaimable)))" -gt "$(($1+24576+12288))" ] || fail space
+}
+
+stage_next() {
+    local tmp
+    tmp=$(download_kb)
+    [ "$(free_kb /tmp)" -gt "$tmp" ] && [ "$(memory)" -gt "$((tmp+24576))" ] || fail space
+    status download
+    packages "$next" "$1"
+    apply_pair "$next" test || fail incompatible
+    [ "$(memory)" -gt 24576 ] || fail space
+}
+
 prepare() {
-    local current remote space tmp db feed url
+    local current remote tmp archive feed url
     [ ! -e "$txn/pending" ] || exit 1
     rm -rf "$next" "$txn"
     trap 'rm -rf "$next" "$txn"' EXIT
@@ -147,20 +185,22 @@ prepare() {
     can_install || { status available; exit 0; }
     index "$old" "$url/archive/$current"
     [ "$(awk 'NR==1 {print $2}' "$old/meta")" = "$current" ] || fail incompatible
-    db=$(du -sk /etc/v2raya | awk '{print $1}')
-    tmp=$(awk '{s+=$4} END {print int(s/1024)+4096}' "$next/meta")
-    space=$(awk 'FNR==NR {a+=$4;b+=$5;next} {c+=$5} END {print int((a+(b>c?b:c))/1024)+8192}' "$old/meta" "$next/meta")
-    [ "$(free_kb "$state")" -gt "$((space+2*db))" ] &&
-        [ "$(free_kb /tmp)" -gt "$tmp" ] && [ "$(memory)" -gt "$((tmp+24576))" ] || fail space
+    archive=$(awk '{s+=$4} END {print int(s/1024)}' "$old/meta")
+    check_flash "$archive"
+    tmp=$(download_kb)
+    check_projected "$tmp"
     for dep in luci-base ca-bundle ip-full kmod-nft-tproxy v2ray-geoip v2ray-geosite; do
         [ -n "$(installed "$dep")" ] || fail incompatible
     done
     check_guard "$1"
     status download
     packages "$old" "$url/archive/$current"
-    packages "$next" "$url"
-    apply_pair "$next" test || fail incompatible
-    [ "$(memory)" -gt 24576 ] || fail space
+    if [ "$(memory)" -gt "$((tmp+24576))" ]; then
+        stage_next "$url"
+    else
+        # Keep the verified rollback pair on flash. Defer only the tmpfs download.
+        printf '%s\n' "$url" > "$txn/deferred-url"
+    fi
     can_install || fail deferred
     echo "$current" > "$txn/current"
     echo "$remote" > "$txn/target"
@@ -253,7 +293,7 @@ release_guard() {
 stop_app() {
     /etc/init.d/v2raya stop || :
     for i in $(seq 1 10); do
-        pidof v2raya >/dev/null || return 0
+        if ! pidof v2raya >/dev/null && ! pidof v2raya_core >/dev/null; then return 0; fi
         sleep 1
     done
     return 1
@@ -333,10 +373,11 @@ start_app() {
 rollback() {
     logger -t v2raya-update "recovering after $(cat "$run/status" 2>/dev/null || echo reboot)"
     status rollback
-    cp "$txn/target" "$state/blocked" || return 1
+    rm -rf "$next" || return 1
     stop_app || return 1
     rm -f "$run/start"
     if [ -f "$txn/ready" ]; then
+        cp "$txn/target" "$state/blocked" || return 1
         apply_pair "$old" restore || return 1
         stop_app || return 1
         if [ -d "$txn/data" ]; then
@@ -348,12 +389,15 @@ rollback() {
 }
 
 recover() {
+    local reason
     trap - EXIT
+    reason=$(cat "$run/status" 2>/dev/null || :)
     if ! rollback; then
         status failed
         echo failed > "$state/result"
         exit 1
     fi
+    case "$reason" in space|network|signature|incompatible|deferred) status "$reason" ;; esac
 }
 
 write_hook() {
@@ -394,6 +438,8 @@ install_update() {
     fi
     wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
     [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
+    # The archive transfer and connectivity probes can take time.
+    if [ -f "$txn/deferred-url" ]; then check_projected "$(download_kb)"; fi
     write_hook "$early" guard
     write_hook "$hook" boot
     sync
@@ -410,11 +456,19 @@ install_update() {
     trap recover EXIT
     status install
     stop_app
+    if [ -f "$txn/deferred-url" ]; then
+        stage_next "$(cat "$txn/deferred-url")"
+    fi
+    can_install || fail deferred
+    check_flash 0
+    [ "$(memory)" -gt 24576 ] || fail space
+    status install
     cp -a /etc/v2raya "$txn/data"
     sync
     touch "$txn/ready"
     sync
     apply_pair "$next" install
+    rm -rf "$next"
     start_app "$(cat "$txn/target")" success
 }
 
