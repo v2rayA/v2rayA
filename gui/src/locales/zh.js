@@ -248,6 +248,7 @@ export default {
     autoUpdateSub: "自动更新订阅",
     autoUpdateGfwlist: "自动更新 GFWList",
     preferModeWhenUpdate: "解析订阅链接/更新时优先使用",
+    forwardKillSwitch: "转发流量保护",
     tproxyExcludedInterfaces: "排除的网卡名前缀",
     tproxyExcludedInterfacesPlaceholder: "docker*、veth*、wg*、ppp*",
     tunAutoRoute: "自动路由",
@@ -289,6 +290,8 @@ export default {
         "全局代理开启后，无需经过额外设置，任何TCP流量均会经过V2RayA。另外，如需作为网关使得连接本机的其他主机或docker也享受代理，请勾选“开启局域网共享”。",
       transparentType:
         "★tproxy: 支持udp，不支持docker。★redirect: docker友好，不支持udp；开启 DNS 接管时，还需要占用本地53端口以应对dns污染。★tun: 由核心打开 TUN 设备并接管默认路由；支持 Linux、Windows、macOS 与 UDP，自动排除 v2rayA 与核心自身，并可按进程名排除其他进程。Windows 与 macOS 上直接查询局域网 DNS 的应用仍会绕过它。",
+      forwardKillSwitch:
+        "拦截绕过 TProxy 的转发 TCP/UDP，直连 IP 组和自定义 CIDR 除外。RoutingA 直连需要核心运行。路由器自身流量不受保护。",
       tproxyExcludedInterfaces:
         "设置不经过透明代理的网卡前缀。支持通配符 * (iptables模式下会自动转换为 +)。例如: docker*, veth*, wg*, ppp*。多个前缀用逗号隔开。 OpenWrt 默认代理 LAN 网桥流量；在此添加 br-* 会排除这些网桥。",
       tunAutoRoute:
@@ -689,6 +692,7 @@ export default {
     formPlaceholder2: "172.30.0.0/16\nfd00:dead:beef::/48",
     invalidCustomIps: "自定义 IP 须每行一个 CIDR，例如 10.0.0.0/8",
     saveFailed: "无法保存直通 IP 分组：{message}",
+    ru: "俄罗斯",
     cn: "中国大陆",
     private: "私网网段",
     us: "美国",
