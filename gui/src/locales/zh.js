@@ -1,4 +1,37 @@
 export default {
+  appUpdate: {
+    guardTitle: "Kill Switch 状态",
+    on: "已开启",
+    off: "已关闭",
+    unknown: "无法确认保护状态",
+    guardSummary: "Kill Switch 可防止已连接设备在更新时泄露公网 IP。",
+    guardHint:
+      "代理不可用时，路由器会阻止客户端的 TCP 和 UDP 直连。通常直连 IP 组和自定义子网除外。路由器自身的请求（包括 DNS）不受此保护。请关闭流量分载。",
+    title: "自动更新应用",
+    hint: "安装已签名的 v2rayA 版本。安装期间连接可能短暂中断。",
+    checked: "上次检查",
+    result: "上次更新",
+    check: "检查更新",
+    installNow: "立即更新",
+    status: {
+      checking: "正在检查更新",
+      current: "已是最新版本",
+      available: "有可用更新",
+      download: "正在下载软件包",
+      space: "存储空间或内存不足",
+      signature: "签名或完整性验证失败",
+      network: "无法访问软件源",
+      incompatible: "软件包不兼容或缺少依赖",
+      deferred: "更新已推迟",
+      install: "正在安装更新",
+      health: "正在检查服务",
+      success: "更新成功",
+      rollback: "正在回滚",
+      restored: "已恢复上一版本",
+      failed: "恢复失败",
+      blocked: "回滚后已屏蔽该版本",
+    },
+  },
   nodeProbe: {
     mode: "节点检查模式",
     server: "连接服务器",
@@ -248,6 +281,7 @@ export default {
     autoUpdateSub: "自动更新订阅",
     autoUpdateGfwlist: "自动更新 GFWList",
     preferModeWhenUpdate: "解析订阅链接/更新时优先使用",
+    forwardKillSwitch: "转发流量保护",
     tproxyExcludedInterfaces: "排除的网卡名前缀",
     tproxyExcludedInterfacesPlaceholder: "docker*、veth*、wg*、ppp*",
     tunAutoRoute: "自动路由",
@@ -289,6 +323,8 @@ export default {
         "全局代理开启后，无需经过额外设置，任何TCP流量均会经过V2RayA。另外，如需作为网关使得连接本机的其他主机或docker也享受代理，请勾选“开启局域网共享”。",
       transparentType:
         "★tproxy: 支持udp，不支持docker。★redirect: docker友好，不支持udp；开启 DNS 接管时，还需要占用本地53端口以应对dns污染。★tun: 由核心打开 TUN 设备并接管默认路由；支持 Linux、Windows、macOS 与 UDP，自动排除 v2rayA 与核心自身，并可按进程名排除其他进程。Windows 与 macOS 上直接查询局域网 DNS 的应用仍会绕过它。",
+      forwardKillSwitch:
+        "拦截绕过 TProxy 的转发 TCP/UDP，直连 IP 组和自定义 CIDR 除外。RoutingA 直连需要核心运行。路由器自身流量不受保护。",
       tproxyExcludedInterfaces:
         "设置不经过透明代理的网卡前缀。支持通配符 * (iptables模式下会自动转换为 +)。例如: docker*, veth*, wg*, ppp*。多个前缀用逗号隔开。 OpenWrt 默认代理 LAN 网桥流量；在此添加 br-* 会排除这些网桥。",
       tunAutoRoute:
@@ -689,6 +725,7 @@ export default {
     formPlaceholder2: "172.30.0.0/16\nfd00:dead:beef::/48",
     invalidCustomIps: "自定义 IP 须每行一个 CIDR，例如 10.0.0.0/8",
     saveFailed: "无法保存直通 IP 分组：{message}",
+    ru: "俄罗斯",
     cn: "中国大陆",
     private: "私网网段",
     us: "美国",

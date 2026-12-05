@@ -1,0 +1,487 @@
+#!/bin/sh
+# Only the packager-signed OpenWrt feed is eligible. No caller-supplied URL.
+set -eu
+umask 077
+. /etc/openwrt_release
+state=/etc/v2raya-update
+run=/var/run/v2raya-update
+txn=$state/transaction
+rules=/etc/nftables.d/90-v2raya-upgrade.nft
+early=/etc/rc.d/S18v2raya-guard
+hook=/etc/rc.d/S98v2raya-recover
+mkdir -p "$state" "$run"
+arch=$DISTRIB_ARCH
+next=$run/next
+old=$txn/old
+case "$DISTRIB_RELEASE" in
+    24.10.*) pm=opkg; series=24.10 ;;
+    25.12.*) pm=apk; series=25.12 ;;
+    *) exit 1 ;;
+esac
+
+status() {
+    echo "$1" > "$run/status"
+    logger -t v2raya-update "$1"
+}
+
+fail() { status "$1"; exit 1; }
+
+installed() {
+    if [ "$pm" = apk ]; then
+        apk --no-network query --from installed --fields version "$1"
+    else
+        opkg status "$1"
+    fi | sed -n 's/^Version: //p'
+}
+
+installed_pair() {
+    local version
+    version=$(installed v2raya)
+    [ -n "$version" ] && [ "$version" = "$(installed luci-app-v2raya)" ] && echo "$version"
+}
+
+# Normalize both signed indexes to name, version, architecture, bytes, installed bytes, hash.
+index() {
+    local dir="$1" base="$2" file
+    mkdir -p "$dir"
+    if [ "$pm" = apk ]; then
+        wget -q -T 30 -O "$dir/packages.adb" "$base/packages.adb" || fail network
+        mkdir -p "$dir/keys"
+        cp "$state/feed.pem.pub" "$dir/keys/" || fail signature
+        apk --keys-dir "$dir/keys" verify "$dir/packages.adb" || fail signature
+        apk adbdump "$dir/packages.adb" | awk '
+            $2=="name:" { delete a; name=$3; next }
+            NF == 2 { a[$1]=$2 }
+            $1=="file-size:" { print name,a["version:"],a["arch:"],$2,a["installed-size:"],a["hashes:"] }
+        ' > "$dir/meta"
+    else
+        for file in Packages Packages.sig; do
+            wget -q -T 30 -O "$dir/$file" "$base/$file" || fail network
+        done
+        usign -V -p "$state/feed.pub" -m "$dir/Packages" -x "$dir/Packages.sig" || fail signature
+        awk 'BEGIN { RS=""; FS="\n" }
+            { for (i=1;i<=NF;i++) { split($i,f," "); a[f[1]]=f[2] }
+              print a["Package:"],a["Version:"],a["Architecture:"],a["Size:"],a["Installed-Size:"],a["SHA256sum:"]
+              delete a }
+        ' "$dir/Packages" > "$dir/meta"
+    fi
+    awk -v arch="$arch" '
+        NF!=6 || $2 !~ /^[0-9]+[.][0-9]+[.][0-9]+-r[0-9]+$/ || $4 !~ /^[0-9]+$/ || $5 !~ /^[0-9]+$/ || !$4 || !$5 || length($6)!=64 || $6 !~ /^[a-f0-9]+$/ {exit 1}
+        $1=="v2raya" && $3==arch {main=$2}
+        $1=="luci-app-v2raya" && ($3=="all" || $3=="noarch") {ui=$2}
+        END {if (NR!=2 || !main || main!=ui) exit 1}
+    ' "$dir/meta" || fail incompatible
+}
+
+packages() {
+    local dir="$1" base="$2" file name ver target bytes size hash
+    while read -r name ver target bytes size hash; do
+        if [ "$pm" = apk ]; then
+            file=$name-$ver.apk
+        else
+            file=${name}_${ver}_${target}.ipk
+        fi
+        wget -q -T 60 -O "$dir/$file" "$base/$file" || fail network
+        [ "$(wc -c < "$dir/$file")" -eq "$bytes" ] || fail signature
+        if [ "$pm" = apk ]; then
+            apk --keys-dir "$dir/keys" verify "$dir/$file" || fail signature
+        else
+            echo "$hash  $dir/$file" | sha256sum -c - || fail signature
+        fi
+    done < "$dir/meta"
+    if [ "$pm" = apk ]; then
+        # Resolve against this index only, including for previously checksum-pinned installs.
+        echo "$dir/packages.adb" > "$dir/repositories"
+        apk --no-network --repositories-file "$dir/repositories" --keys-dir "$dir/keys" fetch --from repositories --stdout v2raya luci-app-v2raya >/dev/null || fail signature
+    fi
+    (cd "$dir" && sha256sum ./*.*pk > sums)
+}
+
+apply_pair() {
+    local dir="$1" mode="$2"
+    (cd "$dir" && sha256sum -c sums) || return 1
+    if [ "$pm" = apk ]; then
+        set -- --no-network --repositories-file /dev/null add
+        case "$mode" in test) set -- "$@" --simulate ;; restore) set -- "$@" --force-reinstall ;; esac
+        apk "$@" "$dir"/luci-*.apk "$dir"/v2raya-*.apk
+    else
+        printf 'dest root /\nlists_dir ext %s\narch all 1\narch %s 100\n' "$dir" "$arch" > "$run/opkg.conf" || return 1
+        set -- -f "$run/opkg.conf"
+        case "$mode" in test) set -- "$@" --noaction ;; restore) set -- "$@" --force-downgrade --force-reinstall ;; esac
+        opkg "$@" install "$dir"/luci-*.ipk "$dir"/v2raya_*.ipk
+    fi
+}
+
+free_kb() { df -Pk "$1" | awk 'END {print $4}'; }
+memory() { awk '/^MemAvailable:/ {print $2}' /proc/meminfo; }
+
+# Only the detached worker for this request inherits the one-shot permission.
+install_mode=${2:-auto}
+can_install() {
+    [ "$install_mode" = once ] || [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ]
+}
+
+# Anonymous RSS is only an estimate. File-backed pages may already count
+# towards MemAvailable. Never authorize a download on the estimate alone.
+reclaimable() {
+    local pid
+    for pid in $(pidof v2raya v2raya_core); do
+        awk '/^RssAnon:/ {print $2}' "/proc/$pid/status" 2>/dev/null || :
+    done | awk '{s+=$1} END {print s+0}'
+}
+
+check_flash() {
+    local db installed
+    db=$(du -sk /etc/v2raya | awk '{print $1}')
+    installed=$(awk 'FNR==NR {a+=$5;next} {b+=$5} END {print int((a>b?a:b)/1024)}' "$old/meta" "$next/meta")
+    # One snapshot, room to install either version and 4 MiB for metadata.
+    [ -n "$db" ] && [ "$(free_kb "$state")" -gt "$(($1+installed+db+4096))" ] || fail space
+}
+
+download_kb() { awk '{s+=$4} END {print int(s/1024)+4096}' "$next/meta"; }
+
+check_projected() {
+    local available
+    available=$(memory)
+    [ "$(free_kb /tmp)" -gt "$1" ] || fail space
+    # Allow 12 MiB for guard setup and fluctuations in the estimated reclaim.
+    [ "$available" -gt "$(($1+24576))" ] ||
+        [ "$((available+$(reclaimable)))" -gt "$(($1+24576+12288))" ] || fail space
+}
+
+stage_next() {
+    local tmp
+    tmp=$(download_kb)
+    [ "$(free_kb /tmp)" -gt "$tmp" ] && [ "$(memory)" -gt "$((tmp+24576))" ] || fail space
+    status download
+    packages "$next" "$1"
+    apply_pair "$next" test || fail incompatible
+    [ "$(memory)" -gt 24576 ] || fail space
+}
+
+prepare() {
+    local current remote tmp archive feed url
+    [ ! -e "$txn/pending" ] || exit 1
+    rm -rf "$next" "$txn"
+    trap 'rm -rf "$next" "$txn"' EXIT
+    status checking
+    feed=$(cat "$state/feed") || fail incompatible
+    case "$feed" in https://?*) ;; *) fail incompatible ;; esac
+    url="${feed%/}/$series/$arch"
+    [ "$(free_kb /tmp)" -gt 1024 ] && [ "$(memory)" -gt 8192 ] || fail space
+    date +%s > "$run/checked"
+    echo 0 > "$run/available"
+    current=$(installed_pair) || fail incompatible
+    index "$next" "$url"
+    remote=$(awk 'NR==1 {print $2}' "$next/meta")
+    echo "$remote" > "$run/remote"
+    if [ "$pm" = apk ]; then
+        [ "$(apk version -t "$current" "$remote")" = '<' ]
+    else
+        opkg compare-versions "$current" '<<' "$remote"
+    fi || { status current; exit 0; }
+    echo 1 > "$run/available"
+    if [ "$(cat "$state/blocked" 2>/dev/null || :)" = "$remote" ]; then status blocked; exit 0; fi
+    can_install || { status available; exit 0; }
+    index "$old" "$url/archive/$current"
+    [ "$(awk 'NR==1 {print $2}' "$old/meta")" = "$current" ] || fail incompatible
+    archive=$(awk '{s+=$4} END {print int(s/1024)}' "$old/meta")
+    check_flash "$archive"
+    tmp=$(download_kb)
+    check_projected "$tmp"
+    for dep in luci-base ca-bundle ip-full kmod-nft-tproxy v2ray-geoip v2ray-geosite; do
+        [ -n "$(installed "$dep")" ] || fail incompatible
+    done
+    check_guard "$1"
+    status download
+    packages "$old" "$url/archive/$current"
+    if [ "$(memory)" -gt "$((tmp+24576))" ]; then
+        stage_next "$url"
+    else
+        # Keep the verified rollback pair on flash. Defer only the tmpfs download.
+        printf '%s\n' "$url" > "$txn/deferred-url"
+    fi
+    can_install || fail deferred
+    echo "$current" > "$txn/current"
+    echo "$remote" > "$txn/target"
+    cp "$0" "$txn/worker"
+    chmod 700 "$txn/worker"
+    # The worker inherits the lock and survives procd stopping the parent application.
+    setsid "$txn/worker" install "$install_mode" </dev/null >/dev/null 2>&1 &
+    trap - EXIT
+}
+
+check_guard() {
+    if [ "$1" = check-guarded ] || [ -e "$txn/guarded" ] || nft list table inet v2raya_guard >/dev/null 2>&1; then
+        persistent_guard && no_offload || fail deferred
+        touch "$txn/guarded"
+    fi
+}
+
+persistent_guard() {
+    nft list chain inet v2raya_guard guard 2>/dev/null | grep -q 'counter .* drop'
+}
+
+no_offload() {
+    local tables option
+    for option in flow_offloading flow_offloading_hw; do
+        case "$(uci -q get "firewall.@defaults[0].$option" || :)" in 1|on|true|yes) return 1 ;; esac
+    done
+    tables=$(nft list flowtables) || return 1
+    ! echo "$tables" | grep -q 'flowtable '
+}
+
+guard() {
+    [ -e "$txn/guarded" ] || return 0
+    # TProxy and local DNS never reach FORWARD. Stop original client traffic
+    # after conntrack but before mangle, leaving the router's own replies intact.
+    local ports
+    ports=$(cat "$txn/ports") || return 1
+    cat > "$txn/chains" <<EOF || return 1
+    chain v2raya_upgrade_ingress {
+        type filter hook prerouting priority -190; policy accept;
+        iifname "lo" accept
+        ct direction reply accept
+        meta l4proto ipv6-icmp accept
+        udp sport 68 udp dport 67 accept
+        udp sport 546 udp dport 547 accept
+        udp sport 67 udp dport 68 accept
+        udp sport 547 udp dport 546 accept
+        fib daddr type local tcp dport { $ports } accept
+        counter drop
+    }
+    chain v2raya_upgrade_forward {
+        type filter hook forward priority -300; policy drop;
+    }
+EOF
+    # Keep a separate live table across fw4 reloads. fw4 also loads these
+    # chains before network startup even if the recovery executable is lost.
+    nft -f - <<EOF || return 1
+add table inet v2raya_upgrade
+delete table inet v2raya_upgrade
+table inet v2raya_upgrade {
+    include "$txn/chains"
+}
+EOF
+    cp "$txn/chains" "$rules.tmp" && mv "$rules.tmp" "$rules" || return 1
+    sync
+    fw4 reload && nft list chain inet fw4 v2raya_upgrade_ingress | grep -q 'counter .* drop' &&
+        nft list chain inet fw4 v2raya_upgrade_forward | grep -q 'policy drop'
+}
+
+remove_fw4_guard() {
+    # fw4 reload flushes rules but can keep an empty base chain with policy
+    # drop. Delete both owned chains explicitly while the live table blocks.
+    rm -f "$rules" "$rules.tmp" || return 1
+    for chain in v2raya_upgrade_ingress v2raya_upgrade_forward; do
+        if nft list chain inet fw4 "$chain" >/dev/null 2>&1; then
+            nft delete chain inet fw4 "$chain" || return 1
+        fi
+    done
+    local current
+    current=$(nft list table inet fw4) || return 1
+    ! echo "$current" | grep -q 'chain v2raya_upgrade_'
+}
+
+release_guard() {
+    remove_fw4_guard && nft delete table inet v2raya_upgrade && return 0
+    cp "$txn/chains" "$rules.tmp" && mv "$rules.tmp" "$rules"
+    sync
+    return 1
+}
+
+stop_app() {
+    /etc/init.d/v2raya stop || :
+    for i in $(seq 1 10); do
+        if ! pidof v2raya >/dev/null && ! pidof v2raya_core >/dev/null; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+
+probe_proxy() {
+    local port endpoint
+    port=$(jsonfilter -i /etc/v2raya/config.json -e '@.inbounds[@.tag="http_ipv4"].port' 2>/dev/null) || return 1
+    case "$port" in ''|*[!0-9]*) return 1 ;; esac
+    for endpoint in http://www.gstatic.com/generate_204 http://www.msftconnecttest.com/connecttest.txt; do
+        http_proxy="http://127.0.0.1:$port" wget -q -Y on -T 4 -O /dev/null "$endpoint" && return 0
+    done
+    return 1
+}
+
+api_address() {
+    address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
+    case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
+}
+
+healthy() {
+    local address pid= current_pid stable=0 i
+    api_address
+    for i in $(seq 1 30); do
+        if wget -T 3 -qO "$run/version" "http://$address/api/version" &&
+            [ "$(jsonfilter -i "$run/version" -e '@.code')" = SUCCESS ] &&
+            [ "$(jsonfilter -i "$run/version" -e '@.data.coreVersionValid')" = true ] &&
+            [ "$(jsonfilter -i "$run/version" -e '@.data.version' | cut -d. -f1-3)" = "$1" ] &&
+            [ -s /etc/v2raya/v2raya.db ] &&
+            { [ ! -e "$txn/accounts" ] || [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ]; } &&
+            { [ ! -e "$txn/guarded" ] || persistent_guard; } && \
+            { [ ! -e "$txn/guarded" ] || [ ! -e "$txn/core" ] || nft list chain inet v2raya tp_pre | grep -q 'tproxy '; } && \
+            { [ ! -e "$txn/transparent" ] || nft list table inet v2raya >/dev/null 2>&1; } &&
+            { [ ! -e "$txn/core" ] || pidof v2raya_core >/dev/null; } &&
+            { [ -e "$txn/core" ] || ! pidof v2raya_core >/dev/null; }; then
+            current_pid=$(pidof v2raya) || return 1
+            [ "$pid" = "$current_pid" ] || stable=0
+            pid=$current_pid
+            stable=$((stable+1))
+            [ "$stable" -lt 3 ] || return 0
+        else
+            stable=0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+start_app() {
+    [ "$(installed_pair)" = "$1" ] || return 1
+    cp -p "$txn/config" /etc/config/v2raya || return 1
+    if [ -e "$txn/enabled" ]; then /etc/init.d/v2raya enable; else /etc/init.d/v2raya disable; fi
+    touch "$run/start"
+    /etc/init.d/v2raya restart || return 1
+    status health
+    healthy "$1" || return 1
+    # Apply the same connectivity check after a rollback and an upgrade.
+    if [ -e "$txn/probe" ] && ! probe_proxy; then
+        sleep 2
+        probe_proxy || return 1
+    fi
+
+    if [ -e "$txn/guarded" ]; then
+        persistent_guard && no_offload && release_guard || return 1
+    fi
+    # Once forwarding resumes a cleanup error must never stop the service again.
+    trap - EXIT
+    echo "$2" > "$state/result"
+    sync
+    rm -f "$txn/pending"
+    sync
+    rm -f "$early" "$hook" "$run/start"
+    rm -rf "$txn" "$next"
+    status "$2"
+}
+
+rollback() {
+    logger -t v2raya-update "recovering after $(cat "$run/status" 2>/dev/null || echo reboot)"
+    status rollback
+    rm -rf "$next" || return 1
+    stop_app || return 1
+    rm -f "$run/start"
+    if [ -f "$txn/ready" ]; then
+        cp "$txn/target" "$state/blocked" || return 1
+        apply_pair "$old" restore || return 1
+        stop_app || return 1
+        if [ -d "$txn/data" ]; then
+            [ ! -e /etc/v2raya ] || mv /etc/v2raya "$txn/rejected" || return 1
+            mv "$txn/data" /etc/v2raya || return 1
+        fi
+    fi
+    start_app "$(cat "$txn/current")" restored
+}
+
+recover() {
+    local reason
+    trap - EXIT
+    reason=$(cat "$run/status" 2>/dev/null || :)
+    if ! rollback; then
+        status failed
+        echo failed > "$state/result"
+        exit 1
+    fi
+    case "$reason" in space|network|signature|incompatible|deferred) status "$reason" ;; esac
+}
+
+write_hook() {
+    cat > "$1" <<EOF
+#!/bin/sh
+[ "\$1" = boot ] && [ -e "$txn/pending" ] || exit 0
+exec "$txn/worker" $2
+EOF
+    chmod 700 "$1"
+}
+
+install_update() {
+    local address
+    trap '[ -e "$txn/pending" ] || rm -rf "$txn" "$next"' EXIT
+    can_install || fail deferred
+    [ "$(installed_pair)" = "$(cat "$txn/current")" ] || fail deferred
+    if pidof opkg >/dev/null || pidof apk >/dev/null; then fail deferred; fi
+    [ -f /etc/v2raya/v2raya.db ] && [ ! -L /etc/v2raya ] || fail deferred
+    cp -p /etc/config/v2raya "$txn/config"
+    /etc/init.d/v2raya enabled && touch "$txn/enabled"
+    if pidof v2raya_core >/dev/null; then
+        touch "$txn/core"
+        if probe_proxy; then touch "$txn/probe"; fi
+    fi
+    check_guard install
+    nft list table inet v2raya >/dev/null 2>&1 && touch "$txn/transparent"
+    api_address
+    if [ -e "$txn/guarded" ]; then
+        [ -d /etc/nftables.d ] && [ ! -e "$rules" ] && fw4 check || fail deferred
+        # Persist validated management ports for recovery before network startup.
+        {
+            echo 22
+            echo "${address##*:}"
+            uci -q show dropbear | sed -n "s/.*\.Port='\([0-9]*\)'/\1/p"
+            uci -q show uhttpd | grep -E '\.listen_https?=' | tr " '" '\n' | sed -n 's/.*:\([0-9]*\)$/\1/p'
+        } | awk '/^[0-9]+$/ && $1>0 && $1<=65535 && !seen[$1]++ {printf "%s%d", sep,$1; sep=", "}' > "$txn/ports"
+        [ -s "$txn/ports" ] || fail deferred
+    fi
+    wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
+    [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
+    # The archive transfer and connectivity probes can take time.
+    if [ -f "$txn/deferred-url" ]; then check_projected "$(download_kb)"; fi
+    write_hook "$early" guard
+    write_hook "$hook" boot
+    sync
+    touch "$txn/pending"
+    sync
+    if ! guard; then
+        rm -f "$txn/pending" "$early" "$hook"
+        if [ -e "$txn/guarded" ]; then
+            remove_fw4_guard || :
+            nft delete table inet v2raya_upgrade 2>/dev/null || :
+        fi
+        fail deferred
+    fi
+    trap recover EXIT
+    status install
+    stop_app
+    if [ -f "$txn/deferred-url" ]; then
+        stage_next "$(cat "$txn/deferred-url")"
+    fi
+    can_install || fail deferred
+    check_flash 0
+    [ "$(memory)" -gt 24576 ] || fail space
+    status install
+    cp -a /etc/v2raya "$txn/data"
+    sync
+    touch "$txn/ready"
+    sync
+    apply_pair "$next" install
+    rm -rf "$next"
+    start_app "$(cat "$txn/target")" success
+}
+
+case "$1" in
+    install) install_update ;;
+    guard) guard ;;
+    check|check-guarded|boot)
+        exec 9>"$run/lock"
+        flock -n 9 || exit 1
+        case "$1" in
+            boot) guard; recover ;;
+            *) prepare "$1" ;;
+        esac
+        ;;
+    *) exit 1 ;;
+esac
