@@ -357,17 +357,11 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 		if oldLink == newLink {
 			return
 		}
-		current := configure.GetOutboundSetting(outbound)
-		setting := current
-		if pending, ok := nextSettings[outbound]; ok {
-			setting = pending
-		}
+		setting := configure.GetOutboundSetting(outbound)
 		if setting.Selected != oldLink {
 			return
 		}
-		if _, ok := previousSettings[outbound]; !ok {
-			previousSettings[outbound] = current
-		}
+		previousSettings[outbound] = setting
 		setting.Selected = newLink
 		nextSettings[outbound] = setting
 	}
@@ -405,7 +399,7 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 		updated.Add(copy)
 	}
 	if !affected {
-		return configure.SetSubscriptionAndConnects(index, &next, updated, nextSettings)
+		return configure.SetSubscriptionAndConnects(index, &next, updated, nil)
 	}
 	if err := configure.SetSubscriptionAndConnects(index, &next, updated, nextSettings); err != nil {
 		return err
