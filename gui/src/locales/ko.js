@@ -259,6 +259,7 @@ export default {
     concurrency: "동시 실행 수",
     inboundSniffing: "인바운드 스니핑",
     tunExcludeProcesses: "TUN 제외 프로세스",
+    autoRestartCore: "비정상 종료 후 코어 자동 재시작",
     tcpFastOpen: "TCP Fast Open",
     saved: "설정 저장 및 적용됨",
     saveFailed: "설정 저장 실패: {message}",
@@ -302,6 +303,8 @@ export default {
       tunExcludeProcesses:
         "트래픽이 프록시를 우회할 프로세스 이름을 한 줄에 하나씩 입력합니다. 예: chrome.exe 또는 firefox. v2rayA와 코어는 항상 제외됩니다. 소켓 소유자의 실행 파일 이름으로 식별하므로, 조회 전에 닫힌 소켓이나 다른 프로세스가 재사용한 포트는 식별할 수 없습니다. DNS 가로채기가 켜져 있으면 제외된 프로세스의 질의는 여전히 코어의 DNS 모듈이 응답합니다.",
       pacMode: `여기에서 규칙 포트의 트래픽 분할 규칙을 설정할 수 있습니다. 기본적으로 "트래픽 분할 규칙" 포트는 20172이며 HTTP 프로토콜입니다.`,
+      autoRestartCore:
+        "5초, 15초, 30초, 60초 후에 다시 시도합니다. 직접 중지하면 재시도가 취소됩니다.",
       tcpFastOpen:
         "TCP 핸드셰이크를 단순화하여 연결 수립을 빠르게 합니다. 패킷 특성이 강조될 위험이 있으며 시스템이 지원하지 않으면 연결에 실패할 수 있습니다.",
       mux:

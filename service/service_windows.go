@@ -165,6 +165,7 @@ func cleanupResources() {
 
 // doCleanup performs the actual resource teardown.
 func doCleanup() {
+	v2ray.ProcessManager.MarkShuttingDown()
 	elog.Info(1, "Cleaning up resources...")
 
 	// Step 1: stop accepting new HTTP requests so the frontend receives no
@@ -177,6 +178,9 @@ func doCleanup() {
 	} else {
 		elog.Info(1, "HTTP server stopped")
 	}
+
+	v2ray.ConfigurationMu.Lock()
+	defer v2ray.ConfigurationMu.Unlock()
 
 	// Step 2: capture the running core before Stop() clears it.
 	runningCore := v2ray.ProcessManager.Process()
