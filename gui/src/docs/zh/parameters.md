@@ -15,3 +15,7 @@
 | 规则数据（`geoip.dat`、`geosite.dat`） | `--v2ray-assetsdir`；未指定时按 XDG 数据目录查找（`/usr/share/v2raya`、`/usr/local/share/v2raya`、`~/.local/share/v2raya`），下载的文件放入用户的数据目录；Windows 为安装程序的 `data` 目录或配置目录 |
 | 内核                                   | `--v2ray-bin`；默认为 `v2raya` 同目录或 `PATH` 中的 `v2raya_core`                                                                                                                                     |
 | 日志                                   | `--log-file` 或 `V2RAYA_LOG_FILE`，未指定时输出到控制台；Linux 系统单元使用 `/var/log/v2raya/v2raya.log`，用户单元使用 `~/.local/state/v2raya/v2raya.log`，Windows 安装程序使用 `%TEMP%\v2raya.log`   |
+
+## 检查更新
+
+注册后或在设置中，可关闭检查或按服务时间输入五段式 cron 表达式。例如 `0 3 * * *` 表示每天 03:00。默认在服务启动时及每隔 7 天检查一次。设置计划不会启用自动安装。

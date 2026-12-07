@@ -15,3 +15,7 @@ Cada opção tem uma variável de ambiente de mesmo nome: `--log-level` é `V2RA
 | dados de regras (`geoip.dat`, `geosite.dat`) | `--v2ray-assetsdir`; caso contrário, a busca usa os diretórios de dados XDG (`/usr/share/v2raya`, `/usr/local/share/v2raya`, `~/.local/share/v2raya`) e os arquivos baixados ficam no diretório de dados XDG do usuário; no Windows, o diretório `data` do instalador ou o diretório de configuração |
 | o núcleo                                     | `--v2ray-bin`; padrão `v2raya_core` ao lado de `v2raya` ou em `PATH`                                                                                                                                                                                                                                 |
 | registros                                    | `--log-file` ou `V2RAYA_LOG_FILE`, caso contrário, o console; a unidade de sistema do Linux usa `/var/log/v2raya/v2raya.log`, a unidade de usuário usa `~/.local/state/v2raya/v2raya.log`, e o instalador do Windows usa `%TEMP%\v2raya.log`                                                         |
+
+## Verificação de atualizações
+
+Após o cadastro ou em Configurações, desative as verificações ou use uma expressão cron de cinco campos no horário do serviço. Por exemplo, `0 3 * * *` verifica diariamente às 03:00. Por padrão, a verificação ocorre ao iniciar o serviço e a cada sete dias. O agendamento não ativa a instalação automática.
