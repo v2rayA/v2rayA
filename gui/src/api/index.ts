@@ -34,6 +34,26 @@ export const getVersion = () =>
 export const getParams = () =>
   call<{ params: Param[] }>({ url: "params", method: "get" });
 
+interface AppUpdateStatus {
+  guard?: "on" | "off" | "unknown";
+  enabled: boolean;
+  current: string;
+  remote: string;
+  checked: string;
+  status: string;
+  result: string;
+}
+export const appUpdate = (
+  method: "get" | "post" | "put" | "install",
+  enabled?: boolean,
+) =>
+  call<AppUpdateStatus>({
+    url: "appUpdate",
+    method: method === "install" ? "post" : method,
+    params: method === "install" ? { install: true } : undefined,
+    data: method === "put" ? { enabled } : undefined,
+  });
+
 // ---- nodes and subscriptions ---------------------------------------------
 export const getTouch = (o: RequestOptions = {}) =>
   call<TouchResponse>({ url: "touch", method: "get", ...o });
