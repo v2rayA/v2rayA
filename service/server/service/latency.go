@@ -24,7 +24,20 @@ import (
 
 const HttpTestURL = "https://gstatic.com/generate_204"
 
-func Ping(which []*configure.Which, timeout time.Duration) (_ []*configure.Which, err error) {
+type ProbeProgress func(configure.Which)
+
+func (report ProbeProgress) send(w *configure.Which, started bool) {
+	if report == nil {
+		return
+	}
+	event := configure.Which{NodeRef: w.NodeRef}
+	if !started {
+		event.Latency = w.Latency
+	}
+	report(event)
+}
+
+func Ping(which []*configure.Which, timeout time.Duration, report ProbeProgress) (_ []*configure.Which, err error) {
 	var whiches = configure.NewWhiches(which)
 	// Deduplicate whiches to Ping
 	which = whiches.GetNonDuplicated()
@@ -42,7 +55,9 @@ func Ping(which []*configure.Which, timeout time.Duration) (_ []*configure.Which
 		}
 		wg.Add(1)
 		go func(i int) {
+			report.send(which[i], true)
 			_ = which[i].PingWithDialer(loc, timeout, dialer)
+			report.send(which[i], false)
 			wg.Done()
 		}(i)
 	}
@@ -102,7 +117,7 @@ func addHosts(tmpl *v2ray.Template, vms []serverObj.ServerObj) {
 	wg.Wait()
 }
 
-func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string) ([]*configure.Which, error) {
+func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string, report ProbeProgress) ([]*configure.Which, error) {
 	if err := ValidateNodeProbe("proxy", customTestUrl); err != nil {
 		return nil, err
 	}
@@ -119,7 +134,6 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 	if len(which) == 0 {
 		return which, nil
 	}
-	wg := new(sync.WaitGroup)
 	vms := make([]serverObj.ServerObj, len(which))
 	//init vmessInfos
 	loc := configure.NewLocator()
@@ -131,6 +145,72 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 			continue
 		}
 		vms[i] = sr.ServerObj
+	}
+	err := withProbeCore(ctx, vms, which, func(inboundPortMap []string) error {
+		//limit the concurrency
+		wg := new(sync.WaitGroup)
+		if maxParallel < 1 {
+			maxParallel = 1
+		}
+		cc := make(chan interface{}, maxParallel)
+		for i := range which {
+			if which[i].Latency != "" {
+				if showLog {
+					log.Warn("Error[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
+				}
+				continue
+			}
+			wg.Add(1)
+			go func(i int) {
+				select {
+				case cc <- nil:
+				case <-ctx.Done():
+					wg.Done()
+					return
+				}
+				defer func() { <-cc; wg.Done() }()
+				report.send(which[i], true)
+				httpLatency(ctx, which[i], inboundPortMap[i], timeout, customTestUrl)
+				report.send(which[i], false)
+				if showLog {
+					log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
+				}
+			}(i)
+		}
+		wg.Wait()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		completed := make([]*configure.Which, 0, len(which))
+		for _, w := range which {
+			if w.Latency != "" {
+				completed = append(completed, w)
+			}
+		}
+		which = completed
+	}
+	if err := configure.NewWhiches(which).SaveLatencies(); err != nil {
+		return nil, fmt.Errorf("failed to save the latency test result: %v", err)
+	}
+	return which, ctx.Err()
+}
+
+// Manual and scheduled batches share one temporary core, even when a
+// dashboard request interrupts an update during core startup or shutdown.
+var probeSlot = make(chan struct{}, 1)
+
+func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*configure.Which, run func([]string) error) error {
+	select {
+	case probeSlot <- struct{}{}:
+		defer func() { <-probeSlot }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	setting := *configure.GetSettingNotNil()
 	setting.MuxOn = configure.No
@@ -163,7 +243,7 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 				}
 			}
 			if time.Since(t) > 3*time.Second {
-				return nil, fmt.Errorf("could not find a free local port for the latency test within 3 s")
+				return fmt.Errorf("could not find a free local port for the latency test within 3 s")
 			}
 		}
 		v2rayInboundPort := strconv.Itoa(port)
@@ -182,7 +262,7 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 					}
 				}
 				if time.Since(t) > 3*time.Second {
-					return nil, fmt.Errorf("could not find a free local port for the latency test within 3 s")
+					return fmt.Errorf("could not find a free local port for the latency test within 3 s")
 				}
 			}
 			pluginPort = port
@@ -193,7 +273,7 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 				which[i].Latency = "UNSUPPORTED PROTOCOL"
 				continue
 			}
-			return nil, err
+			return err
 		}
 		tmpl.Inbounds[len(tmpl.Inbounds)-1].Listen = listenAddr
 		inboundPortMap[i] = v2rayInboundPort
@@ -207,61 +287,22 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 	addHosts(tmpl, vms)
 	tmpl.SetOutboundSockopt()
 	if len(tmpl.Inbounds) == 0 {
-		return which, nil
+		return run(inboundPortMap)
 	}
 	stop, err := startProbeCore(ctx, tmpl, inboundPortMap)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer stop()
-	//limit the concurrency
-	wg = new(sync.WaitGroup)
-	if maxParallel < 1 {
-		maxParallel = 1
-	}
-	cc := make(chan interface{}, maxParallel)
-	for i := range which {
-		if which[i].Latency != "" {
-			if showLog {
-				log.Warn("Error[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
-			}
-			continue
-		}
-		wg.Add(1)
-		go func(i int) {
-			select {
-			case cc <- nil:
-			case <-ctx.Done():
-				wg.Done()
-				return
-			}
-			defer func() { <-cc; wg.Done() }()
-			httpLatency(ctx, which[i], inboundPortMap[i], timeout, customTestUrl)
-			if showLog {
-				log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
-			}
-		}(i)
-	}
-	wg.Wait()
-	if ctx.Err() != nil {
-		completed := make([]*configure.Which, 0, len(which))
-		for _, w := range which {
-			if w.Latency != "" {
-				completed = append(completed, w)
-			}
-		}
-		which = completed
-	}
-	if err := configure.NewWhiches(which).SaveLatencies(); err != nil {
-		return nil, fmt.Errorf("failed to save the latency test result: %v", err)
-	}
-	return which, ctx.Err()
+
+	return run(inboundPortMap)
 }
-func httpLatency(ctx context.Context, which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
+
+func httpLatency(ctx context.Context, which *configure.Which, port string, timeout time.Duration, customTestUrl string) bool {
 	c, err := httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + port)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
-		return
+		return false
 	}
 	defer c.CloseIdleConnections()
 	c.Timeout = timeout
@@ -277,7 +318,7 @@ func httpLatency(ctx context.Context, which *configure.Which, port string, timeo
 	req, err := http.NewRequestWithContext(ctx, "GET", testUrl, nil)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
-		return
+		return false
 	}
 	//req, _ := http.NewRequest("GET", "http://www.gstatic.com/generate_204", nil)
 	req.Header.Set("Accept", "*/*")
@@ -287,9 +328,10 @@ func httpLatency(ctx context.Context, which *configure.Which, port string, timeo
 	req.Header.Set("User-Agent", "curl/7.70.0")
 	resp, err := c.Do(req)
 	if err != nil && ctx.Err() != nil {
-		return
+		return false
 	}
 	setHTTPLatencyResult(which, resp, err, t)
+	return err == nil && resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
 func setHTTPLatencyResult(which *configure.Which, resp *http.Response, err error, started time.Time) {
