@@ -255,6 +255,7 @@ export default {
     portSharingOn: "允许局域网的连接",
     concurrency: "最大并发数",
     tunExcludeProcesses: "TUN 自定义排除进程",
+    autoRestartCore: "核心异常退出后自动重启",
     tcpFastOpen: "TCP Fast Open",
     saved: "设置已保存并应用",
     saveFailed: "无法保存设置：{message}",
@@ -297,6 +298,8 @@ export default {
         "流量直连的进程名，一行一个，例如：chrome.exe、firefox。v2rayA 与核心始终排除。按 socket 属主的可执行文件名识别；查找前已关闭的 socket 或被其他进程复用的端口无法归属。开启 DNS 接管时，被排除进程的查询仍由核心 DNS 模块回答。",
       pacMode:
         "该选项设置规则分流端口所使用的路由模式。默认情况下规则分流端口为20172，HTTP协议。",
+      autoRestartCore:
+        "依次等待 5、15、30 和 60 秒后重试。手动停止核心会取消重试。",
       tcpFastOpen:
         "简化TCP握手流程以加速建立连接，可能会增加封包的特征。若系统不支持可能会导致无法正常连接。",
       mux: "复用TCP连接以减少握手次数，但会影响吞吐量大的使用场景，如观看视频、下载、测速。当前仅支持vmess节点。可能会增加特征造成断流。",
