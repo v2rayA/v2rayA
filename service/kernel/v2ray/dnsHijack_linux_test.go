@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/v2rayA/v2rayA/conf"
 )
 
 func TestBackupAndRestoreResolvSymlink(t *testing.T) {
@@ -43,5 +45,19 @@ func TestBackupAndRestoreResolvSymlink(t *testing.T) {
 	target, err := os.Readlink(resolv)
 	if err != nil || target != stub {
 		t.Fatalf("link points at %q, want %q (err %v)", target, stub, err)
+	}
+}
+
+func TestRemoveResolvHijackerInLiteMode(t *testing.T) {
+	dir := t.TempDir()
+	withPaths(t, filepath.Join(dir, "resolv.conf"), filepath.Join(dir, "backup"))
+	env := conf.GetEnvironmentConfig()
+	old := env.Lite
+	env.Lite = true
+	defer func() { env.Lite = old }()
+	resetResolvHijacker()
+	removeResolvHijacker()
+	if _, err := os.Lstat(resolvPath); !os.IsNotExist(err) {
+		t.Fatalf("expected originally absent resolver to be removed, got %v", err)
 	}
 }
