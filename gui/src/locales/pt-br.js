@@ -1,4 +1,38 @@
 export default {
+  appUpdate: {
+    guardTitle: "Status do Kill Switch",
+    on: "Ativado",
+    off: "Desativado",
+    unknown: "Proteção não confirmada",
+    guardSummary:
+      "O Kill Switch ajuda a evitar a exposição do IP público dos dispositivos conectados durante a atualização.",
+    guardHint:
+      "Quando o proxy fica indisponível, o roteador bloqueia conexões TCP e UDP diretas dos clientes. Grupos de IPs diretos e sub-redes personalizadas normalmente são exceções. Solicitações do próprio roteador, inclusive DNS, ficam fora da proteção. Desative o flow offloading.",
+    title: "Atualizar o aplicativo automaticamente",
+    hint: "Instalar versões assinadas do v2rayA. A conexão pode cair brevemente durante a instalação.",
+    checked: "Última verificação",
+    result: "Última atualização",
+    check: "Verificar atualizações",
+    installNow: "Atualizar agora",
+    status: {
+      checking: "Verificando atualizações",
+      current: "Versão atualizada",
+      available: "Atualização disponível",
+      download: "Baixando pacotes",
+      space: "Espaço ou memória insuficiente",
+      signature: "Falha na assinatura ou integridade",
+      network: "Repositório indisponível",
+      incompatible: "Pacotes incompatíveis ou dependências ausentes",
+      deferred: "Atualização adiada",
+      install: "Instalando atualização",
+      health: "Verificando o serviço",
+      success: "Atualização concluída",
+      rollback: "Revertendo",
+      restored: "Versão anterior restaurada",
+      failed: "Falha na restauração",
+      blocked: "Versão bloqueada após reversão",
+    },
+  },
   nodeProbe: {
     mode: "Modo de verificação dos nós",
     server: "Até o servidor",
@@ -256,6 +290,7 @@ export default {
     autoUpdateSub: "Atualizar assinaturas automaticamente",
     autoUpdateGfwlist: "Atualizar GFWList automaticamente",
     preferModeWhenUpdate: "Modo ao atualizar assinaturas e GFWList",
+    forwardKillSwitch: "Bloqueio de tráfego encaminhado",
     tproxyExcludedInterfaces: "Prefixos de interfaces excluídos",
     tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "Rota automática",
@@ -303,6 +338,8 @@ export default {
         "Com o proxy transparente ativado, nenhuma configuração extra é necessária e todo o tráfego TCP passará pelo v2rayA. Para fornecer proxy a outros computadores e ao Docker pelo gateway, ative a opção 'Compartilhar na LAN'.",
       transparentType:
         "★tproxy: suporta UDP, mas não Docker. ★redirect: compatível com Docker, mas não suporta UDP; quando a interceptação de DNS está ativada, também precisa ocupar a porta local 53 para evitar a poluição do DNS. ★tun: o núcleo abre um dispositivo TUN e assume a rota padrão; funciona em Linux, Windows e macOS, suporta UDP, exclui o v2rayA e o núcleo automaticamente e permite excluir outros processos pelo nome. No Windows e no macOS, aplicativos que consultam diretamente um resolvedor da rede local ainda o ignoram.",
+      forwardKillSwitch:
+        "Bloqueia TCP/UDP encaminhado fora do TProxy, exceto grupos de IPs diretos e CIDRs personalizados. A saída direta do RoutingA exige o núcleo. O tráfego do roteador fica de fora.",
       tproxyExcludedInterfaces:
         "Defina os prefixos das interfaces de rede que não devem passar pelo proxy transparente. O curinga * é aceito (convertido automaticamente em + no modo iptables). Por exemplo: docker*, veth*, wg*, ppp*. Separe vários prefixos com vírgulas. No OpenWrt, as pontes LAN passam pelo proxy por padrão; adicionar br-* aqui as exclui.",
       tunAutoRoute:
@@ -720,6 +757,7 @@ export default {
     invalidCustomIps:
       "Os IPs personalizados devem ser um CIDR por linha, por exemplo, 10.0.0.0/8",
     saveFailed: "Falha ao salvar os grupos de IPs diretos: {message}",
+    ru: "Rússia",
     cn: "China continental",
     private: "Privado",
     us: "Estados Unidos",

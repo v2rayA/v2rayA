@@ -65,6 +65,7 @@ export interface TouchResponse {
 /** GET /version */
 export interface VersionResponse {
   version: string;
+  openWrtUpdates?: boolean;
   foundNew: boolean;
   remoteVersion: string;
   serviceValid: boolean;
@@ -77,6 +78,7 @@ export interface VersionResponse {
   coreVersion?: string;
   os: string;
   isRoot: boolean;
+  forwardKillSwitchSupported?: boolean;
   tunSupported: boolean;
   coreVersionValid: boolean;
   coreVersionErr: string;

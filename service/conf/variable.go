@@ -6,8 +6,7 @@ import (
 
 var (
 	Version             = "debug"
-	FoundNew            = false
-	RemoteVersion       = ""
+	OpenWrtUpdater      = "disabled"
 	TickerUpdateGFWList *time.Ticker
 )
 

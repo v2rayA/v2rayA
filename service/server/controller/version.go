@@ -10,11 +10,13 @@ import (
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/iptables"
 	v2ray "github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/service"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
 	"github.com/v2rayA/v2rayA/pkg/util/privilege"
+	updates "github.com/v2rayA/v2rayA/server/service"
 )
 
 func GetVersion(ctx *gin.Context) {
@@ -39,10 +41,12 @@ func GetVersion(ctx *gin.Context) {
 		coreVersion = ver
 	}
 
+	found, remote := updates.UpdateVersion()
 	common.ResponseSuccess(ctx, gin.H{
+		"openWrtUpdates":   updates.OpenWrtUpdates(),
 		"version":          conf.Version,
-		"foundNew":         conf.FoundNew,
-		"remoteVersion":    conf.RemoteVersion,
+		"foundNew":         found,
+		"remoteVersion":    remote,
 		"serviceValid":     service.IsV2rayServiceValid(),
 		"v5":               versionErr == nil,
 		"lite":             lite,
@@ -59,6 +63,9 @@ func GetVersion(ctx *gin.Context) {
 			}
 			return ""
 		}(),
+
+		"forwardKillSwitchSupported": iptables.IsNft() && lite == 0,
+
 		"hasAccounts":    configure.HasAnyAccounts(),
 		"lastKernelExit": configure.GetLastKernelExitStatus(),
 		"docker":         common.IsDocker(),
