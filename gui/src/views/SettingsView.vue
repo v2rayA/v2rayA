@@ -405,6 +405,16 @@ defineExpose({ sync: () => settings.load() });
 
       <v-list class="mb-4" bg-color="surface-container-low" rounded="xl">
         <v-list-subheader>{{ t("setting.sections.core") }}</v-list-subheader>
+        <SettingRow
+          :title="t('setting.autoRestartCore')"
+          :hint="t('setting.messages.autoRestartCore')"
+        >
+          <v-switch
+            v-model="form.autoRestartCore"
+            :aria-label="t('setting.autoRestartCore')"
+            hide-details
+          />
+        </SettingRow>
         <SettingChoice
           v-model="form.logLevel"
           :title="t('setting.logLevel')"
