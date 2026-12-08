@@ -59,3 +59,9 @@ Saving writes the rules and the mode as two requests, and the dialog reports whi
 ## Sharing with the LAN
 
 **Port Sharing** makes the SOCKS, HTTP and custom inbounds listen on all interfaces instead of `127.0.0.1`, so other devices can use this machine as their proxy; the API port stays on loopback. To route their traffic through the transparent proxy as well, use `redirect`, `tproxy` or `tun`, turn on **IP Forward**, keep the interface they arrive on out of the excluded prefixes, and point their default gateway at this machine; the system proxy modes cannot do this.
+
+## Forwarding kill switch
+
+Enable this under TProxy on Linux with nftables. The guard stays active when the core or v2rayA stops. Only direct IP groups and custom CIDRs may bypass it, even on excluded interfaces. Selecting Russia (RU) allows those IPs even while the core runs, overriding domain rules for every site sharing an IP. RoutingA Direct alone cannot grant access while the core is down because the core evaluates those rules.
+
+This covers routed TCP/UDP on all interfaces, including port forwards. It does not cover the router’s own connections (including local DNS resolution), bridged traffic or offloaded flows. Disable flow offload. Protection starts when v2rayA installs the table and ends if the ruleset is flushed. Disable the switch before changing modes or uninstalling.
