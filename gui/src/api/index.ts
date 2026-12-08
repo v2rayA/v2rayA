@@ -65,14 +65,42 @@ export const putSubscription = (which: Which, bypassProxy = false) =>
   });
 export const patchSubscription = (body: Record<string, unknown>) =>
   call<TouchResponse>({ url: "subscription", method: "patch", data: body });
-export const getNodeLatency = (whiches: Which[], signal?: AbortSignal) =>
-  call<{ whiches: Which[] }>({
+export const getNodeLatency = (
+  whiches: Which[],
+  signal?: AbortSignal,
+  progress?: (node: Which) => void,
+) => {
+  let offset = 0;
+  return call<{ whiches: Which[] }>({
     url: "nodeLatency",
     signal,
     method: "get",
-    params: { whiches },
+    params: { whiches, stream: progress ? true : undefined },
     timeout: timeouts.none,
+    ...(progress && {
+      onDownloadProgress(event) {
+        const text = (event.target as XMLHttpRequest)?.responseText;
+        if (!text || signal?.aborted) return;
+        // XHR progress can split lines or deliver several events together.
+        let end;
+        while ((end = text.indexOf("\n", offset)) >= 0) {
+          const line = text.slice(offset, end);
+          offset = end + 1;
+          if (!line.trim()) continue;
+          let node;
+          try {
+            node = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (node?._type) progress(node);
+        }
+      },
+      transformResponse: (text: string) =>
+        JSON.parse(text.trimEnd().split("\n").pop()!),
+    }),
   });
+};
 export const getHttpLatency = (whiches: Which[]) =>
   call<{ whiches: Which[] }>({
     url: "httpLatency",

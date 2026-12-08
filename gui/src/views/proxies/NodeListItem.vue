@@ -25,7 +25,11 @@ const emit = defineEmits<{
 const { t } = useI18n();
 </script>
 <template>
-  <v-list-item class="node-list-item" :disabled="disabled">
+  <v-list-item
+    class="node-list-item"
+    :aria-busy="row.pingLatency === t('latency.testing')"
+    :disabled="disabled"
+  >
     <template #prepend>
       <v-checkbox-btn
         :model-value="checked"

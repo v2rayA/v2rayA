@@ -154,16 +154,16 @@ export default {
         "Updates once whenever v2rayA starts and once immediately when you change the address or update policy.",
       interval: "Updates on startup and then at the configured interval.",
       intervalFailsafe:
-        "Updates on startup and at the regular interval. If every server becomes unavailable, retries at the failure interval until one works.",
+        "Updates at startup and on schedule. After each successful update, checks servers until one responds. A failed download or no working server starts recovery.",
     },
     allowDirectRecovery: "Ignore subscription download routing during recovery",
     recoveryRouteHelp:
-      "Allows a direct download if recovery through the configured proxy fails. Manual and regular updates keep their selected route. Direct attempts are logged; your network can see the subscription service address.",
+      "Allow direct downloads on the next retry after a download error or a failed recovery attempt. Direct requests are logged and expose the provider address to the network.",
     updateIntervalMinutes: "Regular interval (minutes)",
     regularHelp: "Required. Enter a whole number of minutes, at least 1.",
     failureIntervalMinutes: "Failure retry (minutes)",
     failureHelp:
-      "Required, at least 1 minute. Refreshes while all servers are unavailable; stops retrying when one works.",
+      "At least 1 minute. Retry at this interval until an update yields a working server, then resume the regular schedule.",
     intervalInvalid: "Enter a whole number from {minimum} to 525600.",
     coreStoppedDirect: "The core is stopped. Update without the proxy?",
     coreStoppedDirectAll:

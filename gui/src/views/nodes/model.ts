@@ -1,11 +1,7 @@
 // Shared node state and backend operations for the dashboard and proxies page.
 import { computed, getCurrentScope, onScopeDispose, ref, watch } from "vue";
 import dayjs from "dayjs";
-import {
-  getNodeLatency,
-  getTouch,
-  putOutboundConnections,
-} from "@/api";
+import { getNodeLatency, getTouch, putOutboundConnections } from "@/api";
 import type {
   Touch,
   TouchResponse,
@@ -194,25 +190,21 @@ export function useNodes() {
     }
   }
 
-  async function testAll(
-    rows: Row[],
-    testingText: string,
-  ): Promise<void> {
+  async function testAll(rows: Row[], testingText: string): Promise<void> {
     const whiches = rows.map(
       (r) => ({ ...whichOf(r), sub: r.sub ?? null }) as Which,
     );
     const previous = rows.map((r) => r.pingLatency);
-    rows.forEach((r) => (r.pingLatency = testingText));
-    try {
-      const res = await getNodeLatency(whiches, probes.signal);
+    const update = (w: Which) => {
       if (probes.signal.aborted) return;
-      for (const w of res.whiches) {
-        const row = locate(touch.value, w);
-        if (row) row.pingLatency = w.pingLatency ?? "";
-      }
+      const row = locate(touch.value, w);
+      if (row) row.pingLatency = w.pingLatency || testingText;
+    };
+    try {
+      const res = await getNodeLatency(whiches, probes.signal, update);
+      res.whiches.forEach(update);
     } catch (err) {
       if (probes.signal.aborted) return;
-      rows.forEach((r) => (r.pingLatency = ""));
       throw err;
     } finally {
       rows.forEach((r, i) => {

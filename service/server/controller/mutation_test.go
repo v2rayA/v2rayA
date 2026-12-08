@@ -136,7 +136,7 @@ func TestCoreControlCancelsQueuedHTTPTest(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				// Parsing this URL would fail if the queued test acquires the turn.
-				_, err := runHTTPTest(ctx, nil, "%")
+				_, err := runHTTPTest(ctx, nil, "%", nil)
 				done <- err
 			}()
 			synctest.Wait()
