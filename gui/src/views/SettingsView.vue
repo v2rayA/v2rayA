@@ -10,6 +10,12 @@ import {
   useNotify,
   useUnsavedGuard,
 } from "@/composables";
+import {
+  getVersionSchedule,
+  type VersionSchedule,
+} from "@/api/versionSchedule";
+import VersionScheduleDialog from "@/dialogs/VersionSchedule.vue";
+import { useScheduleLabels } from "@/dialogs/versionSchedule";
 import DocsLink from "@/components/DocsLink.vue";
 import CustomInboundDialog from "@/dialogs/settings/CustomInbound.vue";
 import DnsDialog from "@/dialogs/settings/Dns.vue";
@@ -68,7 +74,23 @@ function probeURLRule(value: string): true | string {
 }
 const formRef = ref<{ validate(): Promise<{ valid: boolean }> } | null>(null);
 
+const schedule = ref<VersionSchedule>();
+const { summary } = useScheduleLabels();
+async function editSchedule() {
+  const saved = await open<VersionSchedule>(
+    VersionScheduleDialog,
+    {},
+    { width: 586 },
+  ).result;
+  if (saved) schedule.value = saved;
+}
+
 onMounted(() => {
+  getVersionSchedule()
+    .then((s) => {
+      schedule.value = s;
+    })
+    .catch(() => {});
   settings.load().catch((err) => notify.warning(errorText(err)));
   settings.loadRemoteVersion().catch(() => {});
 });
@@ -485,6 +507,12 @@ defineExpose({ sync: () => settings.load() });
           :subtitle="t('dns.colServer')"
           action
           @click="openDns"
+        />
+        <SettingRow
+          :title="t('versionSchedule.title')"
+          :subtitle="schedule && summary(schedule)"
+          action
+          @click="editSchedule"
         />
         <SettingRow
           :title="t('common.about')"

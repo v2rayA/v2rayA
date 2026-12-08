@@ -13,7 +13,7 @@ import { useAppStore } from "@/stores/app";
 
 type Teardown = () => void;
 const teardowns = new Set<Teardown>();
-let starter: (() => void | Promise<void>) | null = null;
+let starter: ((registered?: boolean) => void | Promise<void>) | null = null;
 
 /** onSessionTeardown registers what a session started (a socket, a listener, a timer); returns the unregister. */
 export function onSessionTeardown(fn: Teardown): () => void {
@@ -22,11 +22,14 @@ export function onSessionTeardown(fn: Teardown): () => void {
 }
 
 /** setSessionStarter names the routine that brings a session up: account check, version, socket. */
-export function setSessionStarter(fn: () => void | Promise<void>): void {
+export function setSessionStarter(
+  fn: (registered?: boolean) => void | Promise<void>,
+): void {
   starter = fn;
 }
 
 export interface SessionChange {
+  registered?: boolean;
   token?: string;
   backendAddress?: string;
 }
@@ -55,5 +58,5 @@ export async function resetSession(
     app.setBackendAddress(change.backendAddress);
   if (change.token !== undefined) app.setToken(change.token);
   // 5. up again
-  await starter?.();
+  await starter?.(change.registered);
 }
