@@ -467,6 +467,7 @@ export default {
     failed: "삭제 실패: {message}",
   },
   latency: {
+    unavailable: "사용 불가",
     testing: "테스트 중…",
     failed: "지연 시간 테스트 실패: {message}",
   },

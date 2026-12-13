@@ -457,6 +457,7 @@ export default {
     failed: "删除失败：{message}",
   },
   latency: {
+    unavailable: "不可用",
     testing: "测试中…",
     failed: "时延测试失败：{message}",
   },

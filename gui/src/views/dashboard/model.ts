@@ -51,7 +51,7 @@ export interface DashboardMember {
   latency: string;
   /** the observatory's delay */
   delay?: number;
-  /** the number behind `latency`: the observatory's delay, else a measured ping; undefined when untested or timed out */
+  /** The displayed latency in milliseconds, if available. */
   ms?: number;
 }
 
@@ -91,7 +91,7 @@ export function useDashboard() {
           sameWhich(entry.which, which),
         );
         const delay =
-          status && Number.isFinite(status.delay) && status.delay >= 0
+          status?.alive && Number.isFinite(status.delay) && status.delay >= 0
             ? status.delay
             : undefined;
         const key = JSON.stringify([
@@ -102,6 +102,14 @@ export function useDashboard() {
           row.address,
           row.name,
         ]);
+        // A failed observation carries a zero delay even without a single successful probe.
+        const latency =
+          measured.value.get(key) ??
+          (status?.alive === false
+            ? t("latency.unavailable")
+            : delay !== undefined
+              ? `${delay} ms`
+              : row.pingLatency || "—");
         return [
           {
             key,
@@ -109,12 +117,8 @@ export function useDashboard() {
             row,
             delay,
             alive: status?.alive ?? false,
-            latency:
-              measured.value.get(key) ??
-              (delay !== undefined ? `${delay} ms` : row.pingLatency || "—"),
-            ms:
-              delay ??
-              parseMs(measured.value.get(key) ?? row.pingLatency ?? ""),
+            latency,
+            ms: parseMs(latency),
           },
         ];
       }),

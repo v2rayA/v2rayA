@@ -471,6 +471,7 @@ export default {
     failed: "Delete failed: {message}",
   },
   latency: {
+    unavailable: "Unavailable",
     testing: "testing…",
     failed: "Latency test failed: {message}",
   },

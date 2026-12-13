@@ -467,6 +467,7 @@ export default {
     failed: "حذف ناموفق بود: {message}",
   },
   latency: {
+    unavailable: "در دسترس نیست",
     testing: "در حال آزمایش…",
     failed: "آزمون تأخیر ناموفق بود: {message}",
   },
