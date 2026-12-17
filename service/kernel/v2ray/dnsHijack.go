@@ -37,7 +37,6 @@ type ResolvHijacker struct {
 	done      chan struct{}
 	closeOnce sync.Once
 	wg        sync.WaitGroup
-	localDNS  bool
 }
 
 func NewResolvHijacker() *ResolvHijacker {
@@ -45,9 +44,8 @@ func NewResolvHijacker() *ResolvHijacker {
 		return nil
 	}
 	hij := ResolvHijacker{
-		ticker:   time.NewTicker(checkInterval),
-		done:     make(chan struct{}),
-		localDNS: ShouldLocalDnsListen(),
+		ticker: time.NewTicker(checkInterval),
+		done:   make(chan struct{}),
 	}
 	hij.HijackResolv()
 	hij.wg.Add(1)
@@ -262,7 +260,7 @@ func removeResolvHijacker() {
 	defer hijackerMu.Unlock()
 	if hijacker != nil {
 		hijacker.Close()
-		if hijacker.localDNS && !restoreResolv() {
+		if !restoreResolv() {
 			// No usable backup: leave a working resolver behind rather than a
 			// file pointing at a listener that is gone.
 			log.Warn("DNS hijack: no backup of %v to restore, writing public resolvers instead", resolvPath)
