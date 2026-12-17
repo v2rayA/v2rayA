@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -183,4 +184,28 @@ func TestLinkAssetKeepsRegularFile(t *testing.T) {
 	if b, _ := os.ReadFile(stale); string(b) != "system" {
 		t.Fatalf("stale link not repointed: %q", b)
 	}
+}
+
+func TestConcurrentAssetLookups(t *testing.T) {
+	dir := t.TempDir()
+	source, link := filepath.Join(dir, "system.dat"), filepath.Join(dir, "geoip.dat")
+	if err := os.WriteFile(source, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 32 {
+				if _, err := linkAsset(source, link); err != nil {
+					t.Error(err)
+					return
+				}
+				if _, err := os.Stat(link); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
