@@ -97,6 +97,7 @@ const control = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   closeAllNotices();
   closeAllDialogs();
   vi.mocked(getPorts).mockResolvedValue({
