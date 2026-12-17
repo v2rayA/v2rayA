@@ -96,6 +96,11 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 	const envKey = "XRAY_LOCATION_ASSET"
 	const folder = "v2raya"
 
+	// RoutingA rules supply the name, so it must not reach outside the asset directory.
+	if filename == "." || filename == ".." || filepath.Base(filename) != filename {
+		return "", fmt.Errorf("invalid asset file name %q", filename)
+	}
+
 	location := os.Getenv(envKey)
 	// check if XRAY_LOCATION_ASSET is set
 	if location != "" {
