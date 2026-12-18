@@ -197,6 +197,7 @@ func trapBOM(fileBytes []byte) []byte {
 type subscriptionMetadata struct {
 	info         string
 	profileTitle string
+	offer        *configure.RoutingOffer
 }
 
 func parseProfileTitle(value string) string {
@@ -217,6 +218,26 @@ func parseProfileTitle(value string) string {
 func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []serverObj.ServerObj, status string, err error) {
 	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), source, client)
 	return nodes, meta.info, err
+}
+
+func routingOffer(source string, response *http.Response) *configure.RoutingOffer {
+	values := response.Header.Values("X-V2RayA-RoutingA-URL")
+	if len(values) == 0 {
+		return nil
+	}
+	address := strings.TrimSpace(values[0])
+	u, err := url.Parse(address)
+	if len(values) != 1 || !strings.HasPrefix(strings.ToLower(source), "https://") ||
+		response.Request == nil || response.Request.URL.Scheme != "https" ||
+		err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" ||
+		strings.ContainsAny(address, ", \t\r\n") {
+		return &configure.RoutingOffer{Invalid: true}
+	}
+	hours, err := strconv.Atoi(response.Header.Get("X-V2RayA-RoutingA-Interval-Hours"))
+	if err != nil || hours < 1 || hours > 8760 || len(response.Header.Values("X-V2RayA-RoutingA-Interval-Hours")) != 1 {
+		hours = 24
+	}
+	return &configure.RoutingOffer{URL: address, IntervalHours: hours}
 }
 
 func resolveSubscriptionWithContext(ctx context.Context, source string, client *http.Client) (infos []serverObj.ServerObj, meta subscriptionMetadata, err error) {
@@ -259,7 +280,7 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 	if err != nil {
 		raw, _ = common.Base64URLDecode(string(b))
 	}
-	infos, status, err := ResolveByLines(raw)
+	infos, meta.info, err = ResolveByLines(raw)
 	if err != nil {
 		return nil, meta, err
 	}
@@ -273,9 +294,11 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 	// numbers. Showing both printed every figure twice in two formats.
 	sui := parseSubscriptionUserInfo(res.Header.Get("Subscription-Userinfo"))
 	if sui.Known() {
-		status = sui.String()
+		meta.info = sui.String()
 	}
-	return infos, subscriptionMetadata{info: status, profileTitle: parseProfileTitle(res.Header.Get("Profile-Title"))}, nil
+	meta.profileTitle = parseProfileTitle(res.Header.Get("Profile-Title"))
+	meta.offer = routingOffer(source, res)
+	return infos, meta, nil
 }
 
 func ResolveByLines(raw string) (infos []serverObj.ServerObj, status string, err error) {
@@ -353,6 +376,7 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 	}
 	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
 	next.ProfileTitle = meta.profileTitle
+	next.RoutingOffer = meta.offer
 	previous := configure.GetConnectedServers()
 	affected := false
 	updated := configure.NewNodeRefs(nil)
