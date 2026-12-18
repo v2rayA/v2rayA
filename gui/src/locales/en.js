@@ -261,6 +261,7 @@ export default {
     concurrency: "Concurrency",
     inboundSniffing: "Sniffing",
     tunExcludeProcesses: "TUN Excluded Processes",
+    autoRestartCore: "Restart the core after a crash",
     tcpFastOpen: "TCP Fast Open",
     saved: "Settings saved and applied",
     saveFailed: "Failed to save settings: {message}",
@@ -304,6 +305,8 @@ export default {
       tunExcludeProcesses:
         "Process names whose traffic bypasses the proxy, one per line, e.g. chrome.exe or firefox. v2rayA and the core are always excluded. A process is identified by the executable name of the socket owner; a socket that closed before the lookup, or a port reused by another process, cannot be attributed. When DNS interception is on, their queries are still answered by the core's DNS module.",
       pacMode: `Here you can set the splitting traffic rule of the rule port. By default, "Rule of Splitting Traffic" port is 20172 and HTTP protocol.`,
+      autoRestartCore:
+        "Try again after 5, 15, 30 and 60 seconds. Stopping the core manually cancels retries.",
       tcpFastOpen:
         "Simplify TCP handshake process to speed up connection establishment. Risk of emphasizing characteristics of packets exists. It may cause failed to connect if your system does not support it.",
       mux:
