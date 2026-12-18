@@ -30,6 +30,7 @@ const { t } = useI18n();
     :variant="member ? 'tonal' : 'flat'"
     :color="member ? 'primary' : 'surface-container-low'"
     class="node-card ps-2 pe-2 py-2"
+    :aria-busy="row.pingLatency === t('latency.testing')"
   >
     <div class="d-flex align-start">
       <v-checkbox-btn

@@ -87,7 +87,7 @@ func TestNodeProbeRealCore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = configure.RemoveServers([]int{base, base + 1}) })
 	nodes := []*configure.Which{{NodeRef: configure.NodeRef{TYPE: configure.ServerType, ID: base + 1}}, {NodeRef: configure.NodeRef{TYPE: configure.ServerType, ID: base + 2}}}
-	ping, err := Ping(nodes, time.Second)
+	ping, err := Ping(nodes, time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,16 +96,23 @@ func TestNodeProbeRealCore(t *testing.T) {
 			t.Fatalf("open port failed: %s", node.Latency)
 		}
 	}
-	result, err := TestHttpLatency(context.Background(), nodes, time.Second, 2, false, target.URL+"/custom")
+	result, err := TestHttpLatency(context.Background(), nodes, time.Second, 2, false, target.URL+"/custom", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasSuffix(result[0].Latency, "ms") || strings.HasSuffix(result[1].Latency, "ms") || requests.Load() != 1 {
 		t.Fatalf("results: %s, %s; target requests: %d", result[0].Latency, result[1].Latency, requests.Load())
 	}
+	good := &serverObj.SOCKS{Server: "127.0.0.1", Port: port, Protocol: "socks5", Username: "probe", Password: "correct"}
+	bad := *good
+	bad.Password = "wrong"
+	healthy, err := probeSubscriptionWithContext(context.Background(), []serverObj.ServerObj{&bad, good, good}, target.URL+"/custom")
+	if err != nil || !healthy || requests.Load() != 2 {
+		t.Fatalf("expected to stop at first healthy candidate: healthy=%v requests=%d err=%v", healthy, requests.Load(), err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := TestHttpLatency(ctx, nodes, time.Second, 2, false, target.URL); err != context.Canceled {
+	if _, err := TestHttpLatency(ctx, nodes, time.Second, 2, false, target.URL, nil); err != context.Canceled {
 		t.Fatalf("cancel: %v", err)
 	}
 	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), time.Second)

@@ -34,3 +34,19 @@ const color = computed(() => {
   white-space: nowrap;
 }
 </style>
+<style>
+:is(.node-card, .node-list-item)[aria-busy="true"] {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.node-card, .node-list-item)[aria-busy="true"] {
+    animation: probe-pulse 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes probe-pulse {
+    to {
+      outline-color: rgba(var(--v-theme-primary), 0.4);
+    }
+  }
+}
+</style>

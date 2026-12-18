@@ -29,14 +29,8 @@ func testAutomation(t *testing.T, mode configure.SubscriptionUpdateMode, regular
 		requests++
 		return []serverObj.ServerObj{testServer(t, 10001)}, subscriptionMetadata{}, nil
 	}
-	a.probe = func(_ context.Context, nodes []serverObj.ServerObj, _ string) []subscriptionProbeResult {
-		results := make([]subscriptionProbeResult, len(nodes))
-		if !healthy {
-			for i := range results {
-				results[i].err = errors.New("unavailable")
-			}
-		}
-		return results
+	a.probe = func(_ context.Context, nodes []serverObj.ServerObj, _ string) (bool, error) {
+		return healthy, nil
 	}
 	return a, &requests, &healthy
 }
@@ -170,12 +164,12 @@ func TestDirectRecoveryRequiresOptInAndOutage(t *testing.T) {
 				permissions = append(permissions, allowDirect)
 				return fetch(ctx, address, allowDirect)
 			}
-			a.step(context.Background())
 			*healthy = false
-			now = a.subscriptions[sub.DatabaseID].nextHealth
-			a.step(context.Background())
-			if len(permissions) != 2 || permissions[0] || permissions[1] != allowed {
-				t.Fatalf("direct download permissions = %v; want [false %v]", permissions, allowed)
+			for i := 0; i < 3; i++ {
+				now = a.step(context.Background())
+			}
+			if len(permissions) != 3 || permissions[0] || permissions[1] || permissions[2] != allowed {
+				t.Fatalf("unexpected recovery routes %v (allowed=%v)", permissions, allowed)
 			}
 			if got := configure.GetSubscriptions()[0].AllowDirectRecovery; got != allowed {
 				t.Fatal("refresh or list read changed direct-download consent")
@@ -224,11 +218,11 @@ func TestFailsafeProbeCannotMutateStoredNode(t *testing.T) {
 	a.fetch = func(context.Context, string, bool) ([]serverObj.ServerObj, subscriptionMetadata, error) {
 		return []serverObj.ServerObj{node}, subscriptionMetadata{}, nil
 	}
-	a.probe = func(_ context.Context, nodes []serverObj.ServerObj, _ string) []subscriptionProbeResult {
+	a.probe = func(_ context.Context, nodes []serverObj.ServerObj, _ string) (bool, error) {
 		if v, ok := nodes[0].(*serverObj.V2Ray); ok {
 			v.Net = "tcp"
 		}
-		return make([]subscriptionProbeResult, len(nodes))
+		return true, nil
 	}
 	a.step(context.Background())
 	if got := configure.GetSubscription(0).Servers[0].ServerObj.ExportToURL(); got != want {
@@ -237,7 +231,7 @@ func TestFailsafeProbeCannotMutateStoredNode(t *testing.T) {
 }
 
 func TestFailsafeCancellationKeepsDeadline(t *testing.T) {
-	for _, phase := range []string{"health-probe", "recovery-fetch", "post-update-probe", "regular-fetch"} {
+	for _, phase := range []string{"recovery-fetch", "post-update-probe", "regular-fetch"} {
 		t.Run(phase, func(t *testing.T) {
 			a, requests, healthy := testAutomation(t, configure.SubscriptionUpdateIntervalFailsafe, 10, 2)
 			now := time.Unix(1000, 0)
@@ -245,14 +239,15 @@ func TestFailsafeCancellationKeepsDeadline(t *testing.T) {
 			a.step(context.Background())
 			sub := configure.GetSubscription(0)
 			state := a.subscriptions[sub.DatabaseID]
-			regularDeadline := state.nextUpdate
-			now = state.nextHealth
-			if phase == "regular-fetch" {
+			if phase == "recovery-fetch" {
+				*healthy = false
 				now = state.nextUpdate
+				a.step(context.Background())
 			}
+			now = state.nextUpdate
 			*healthy = false
 			fetch, probe := a.fetch, a.probe
-			probeCalls := 0
+
 			a.fetch = func(ctx context.Context, address string, recovery bool) ([]serverObj.ServerObj, subscriptionMetadata, error) {
 				if phase == "recovery-fetch" || phase == "regular-fetch" {
 					// Cancellation after a slow request must back off from completion.
@@ -262,9 +257,8 @@ func TestFailsafeCancellationKeepsDeadline(t *testing.T) {
 				}
 				return fetch(ctx, address, recovery)
 			}
-			a.probe = func(ctx context.Context, nodes []serverObj.ServerObj, url string) []subscriptionProbeResult {
-				probeCalls++
-				if phase == "health-probe" || (phase == "post-update-probe" && probeCalls == 2) {
+			a.probe = func(ctx context.Context, nodes []serverObj.ServerObj, url string) (bool, error) {
+				if phase == "post-update-probe" {
 					CancelAutomation()
 				}
 				return probe(ctx, nodes, url)
@@ -273,8 +267,8 @@ func TestFailsafeCancellationKeepsDeadline(t *testing.T) {
 			if next.IsZero() || !next.After(now) || next.After(now.Add(2*time.Minute)) {
 				t.Fatalf("cancelled %s lost the worker deadline: now=%v, next=%v, state=%+v", phase, now, next, state)
 			}
-			if phase != "regular-fetch" && state.nextUpdate != regularDeadline {
-				t.Fatal("cancellation postponed the regular deadline")
+			if state.retry == retryDirect {
+				t.Fatal("cancellation escalated recovery")
 			}
 			a.fetch, a.probe = fetch, probe
 			now = next
@@ -305,9 +299,9 @@ func TestFailsafeDoesNotTreatUnprobeableNodesAsAnOutage(t *testing.T) {
 				}
 				return nodes, subscriptionMetadata{}, nil
 			}
-			a.probe = func(context.Context, []serverObj.ServerObj, string) []subscriptionProbeResult {
+			a.probe = func(context.Context, []serverObj.ServerObj, string) (bool, error) {
 				t.Fatal("unprobeable subscription started candidate cores")
-				return nil
+				return false, nil
 			}
 			a.step(context.Background())
 			for range 5 {
@@ -451,14 +445,74 @@ func TestAutomationHealthPanicKeepsDeadline(t *testing.T) {
 	a.now = func() time.Time { return now }
 	a.step(context.Background())
 	state := a.subscriptions[configure.GetSubscription(0).DatabaseID]
-	regular := state.nextUpdate
-	now = state.nextHealth
-	a.probe = func(context.Context, []serverObj.ServerObj, string) []subscriptionProbeResult {
+	now = state.nextUpdate
+	a.probe = func(context.Context, []serverObj.ServerObj, string) (bool, error) {
 		now = now.Add(3 * time.Minute)
 		panic("health probe failed")
 	}
 	next := a.step(context.Background())
-	if !next.Equal(now.Add(2*time.Minute)) || state.nextUpdate != regular || state.retryFromOutage || *requests != 1 {
+	if !next.Equal(now.Add(2*time.Minute)) || state.retry != regular || *requests != 2 {
 		t.Fatalf("health panic changed the recovery policy: next=%v, state=%+v, requests=%d", next, state, *requests)
+	}
+}
+
+func TestRecoverySchedule(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		a, _, healthy := testAutomation(t, configure.SubscriptionUpdateIntervalFailsafe, 60, 5)
+		sub := configure.GetSubscription(0)
+		sub.AllowDirectRecovery = allowed
+		if err := configure.SetSubscription(0, sub); err != nil {
+			t.Fatal(err)
+		}
+		now := time.Unix(1000, 0)
+		a.now = func() time.Time { return now }
+		fetch, probe := a.fetch, a.probe
+		var calls, checks int
+		var failed, direct bool
+		a.fetch = func(ctx context.Context, address string, bypass bool) ([]serverObj.ServerObj, subscriptionMetadata, error) {
+			calls++
+			direct = bypass
+			if failed {
+				return nil, subscriptionMetadata{}, errors.New("offline")
+			}
+			return fetch(ctx, address, bypass)
+		}
+		a.probe = func(ctx context.Context, nodes []serverObj.ServerObj, url string) (bool, error) {
+			checks++
+			return probe(ctx, nodes, url)
+		}
+		for i, step := range []struct {
+			downloadFails, down, bypass bool
+			minutes                     int
+		}{
+			{false, false, false, 60},
+			{true, false, false, 5},
+			{true, false, true, 5},
+			{false, true, true, 5},
+			{false, false, true, 60},
+			{false, true, false, 5},
+			{false, true, false, 5},
+			{false, false, true, 60},
+			{false, true, false, 5},
+			{true, false, false, 5},
+			{false, false, true, 60},
+		} {
+			failed, *healthy = step.downloadFails, !step.down
+			checks = 0
+			next := a.step(context.Background())
+			wantChecks := 1
+			if failed {
+				wantChecks = 0
+			}
+			if calls != i+1 || direct != (allowed && step.bypass) || checks != wantChecks || !next.Equal(now.Add(time.Duration(step.minutes)*time.Minute)) {
+				t.Fatalf("step %d: calls=%d direct=%v checks=%d next=%v", i, calls, direct, checks, next.Sub(now))
+			}
+			now = next.Add(-time.Second)
+			a.step(context.Background())
+			if calls != i+1 || checks != wantChecks {
+				t.Fatal("early fetch or independent health check")
+			}
+			now = next
+		}
 	}
 }

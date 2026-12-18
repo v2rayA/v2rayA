@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -62,16 +63,31 @@ func getNodeLatency(ctx *gin.Context, configured bool) {
 		common.ResponseError(ctx, badRequest("whiches", "query parameter \"whiches\" must be a JSON array of server items"))
 		return
 	}
+	// Opt-in NDJSON events precede the normal final response envelope.
+	var report service.ProbeProgress
+	if configured && ctx.Query("stream") == "true" {
+		ctx.Header("Content-Type", "application/x-ndjson")
+		ctx.Header("X-Accel-Buffering", "no")
+		var mu sync.Mutex
+		enc := json.NewEncoder(ctx.Writer)
+		report = func(w configure.Which) {
+			mu.Lock()
+			defer mu.Unlock()
+			if ctx.Request.Context().Err() == nil && enc.Encode(w) == nil {
+				ctx.Writer.Flush()
+			}
+		}
+	}
 	setting := configure.GetSettingNotNil()
 	if configured && setting.NodeProbeMode == "proxy" {
-		wt, err = runHTTPTest(ctx.Request.Context(), wt, setting.NodeProbeURL)
+		wt, err = runHTTPTest(ctx.Request.Context(), wt, setting.NodeProbeURL, report)
 	} else {
 		release, ok := beginMutation(ctx)
 		if !ok {
 			return
 		}
 		defer release()
-		wt, err = service.Ping(wt, time.Second)
+		wt, err = service.Ping(wt, time.Second, report)
 	}
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
@@ -91,7 +107,7 @@ func GetHttpLatency(ctx *gin.Context) {
 	}
 
 	request := ctx.Request.Context()
-	wt, err = runHTTPTest(request, wt, ctx.Query("testUrl"))
+	wt, err = runHTTPTest(request, wt, ctx.Query("testUrl"), nil)
 	if request.Err() != nil {
 		return
 	}
@@ -104,7 +120,7 @@ func GetHttpLatency(ctx *gin.Context) {
 	})
 }
 
-func runHTTPTest(request context.Context, whiches []*configure.Which, testURL string) ([]*configure.Which, error) {
+func runHTTPTest(request context.Context, whiches []*configure.Which, testURL string, report service.ProbeProgress) ([]*configure.Which, error) {
 	httpTests.Lock()
 	if httpTests.control != 0 {
 		httpTests.Unlock()
@@ -143,7 +159,7 @@ func runHTTPTest(request context.Context, whiches []*configure.Which, testURL st
 		httpTests.Unlock()
 	}()
 
-	results, err := service.TestHttpLatency(probe, whiches, 8*time.Second, 32, false, testURL)
+	results, err := service.TestHttpLatency(probe, whiches, 8*time.Second, 32, false, testURL, report)
 	if err != nil && err == probe.Err() {
 		if results == nil {
 			results = []*configure.Which{}
