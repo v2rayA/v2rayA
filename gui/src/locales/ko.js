@@ -1,4 +1,38 @@
 export default {
+  appUpdate: {
+    guardTitle: "Kill Switch 상태",
+    on: "켜짐",
+    off: "꺼짐",
+    unknown: "보호 확인 불가",
+    guardSummary:
+      "Kill Switch는 업데이트 중 연결된 기기의 공인 IP 노출을 방지합니다.",
+    guardHint:
+      "프록시를 사용할 수 없을 때 라우터는 클라이언트의 TCP 및 UDP 직접 연결을 차단합니다. 일반적으로 직접 연결 IP 그룹과 사용자 지정 서브넷은 예외입니다. DNS를 포함한 라우터 자체 요청은 보호되지 않습니다. 흐름 오프로딩을 끄세요.",
+    title: "앱 자동 업데이트",
+    hint: "서명된 v2rayA 버전을 설치합니다. 설치 중 연결이 잠시 끊길 수 있습니다.",
+    checked: "마지막 확인",
+    result: "마지막 업데이트",
+    check: "업데이트 확인",
+    installNow: "지금 업데이트",
+    status: {
+      checking: "확인 중",
+      current: "최신 버전입니다",
+      available: "업데이트 가능",
+      download: "패키지 다운로드 중",
+      space: "저장 공간 또는 메모리 부족",
+      signature: "서명 또는 무결성 확인 실패",
+      network: "저장소 연결 실패",
+      incompatible: "호환되지 않는 패키지 또는 누락된 의존성",
+      deferred: "업데이트 보류",
+      install: "설치 중",
+      health: "서비스 확인 중",
+      success: "업데이트 완료",
+      rollback: "복구 중",
+      restored: "이전 버전 복구 완료",
+      failed: "복구 실패",
+      blocked: "복구 후 차단된 버전",
+    },
+  },
   nodeProbe: {
     mode: "노드 검사 모드",
     server: "서버 연결",
@@ -251,6 +285,7 @@ export default {
     autoUpdateSub: "구독 자동 업데이트",
     autoUpdateGfwlist: "GFWList 자동 업데이트",
     preferModeWhenUpdate: "구독 및 GFWList 업데이트 시 모드",
+    forwardKillSwitch: "전달 트래픽 차단 스위치",
     tproxyExcludedInterfaces: "제외할 인터페이스 접두사",
     tproxyExcludedInterfacesPlaceholder: "docker*, veth*, wg*, ppp*",
     tunAutoRoute: "자동 라우트",
@@ -295,6 +330,8 @@ export default {
         "투명 프록시를 켜면 추가 설정 없이 모든 TCP 트래픽이 v2rayA를 통과합니다. 다른 컴퓨터와 Docker에 게이트웨이로 프록시 서비스를 제공하려면 'LAN에서 공유' 옵션을 켜세요.",
       transparentType:
         "★tproxy: UDP를 지원하지만 Docker는 지원하지 않습니다. ★redirect: Docker에 적합하지만 UDP를 지원하지 않습니다. DNS 가로채기가 켜져 있을 때 DNS 오염 방지를 위해 로컬 포트 53을 사용합니다. ★tun: 코어가 TUN 장치를 열고 기본 라우트를 가져갑니다. Linux, Windows, macOS와 UDP를 지원하며 v2rayA와 코어를 자동으로 제외하고 다른 프로세스를 이름으로 제외할 수 있습니다. Windows와 macOS에서는 LAN DNS에 직접 질의하는 애플리케이션이 여전히 우회합니다.",
+      forwardKillSwitch:
+        "직접 연결 IP 그룹과 사용자 CIDR 외에는 TProxy를 우회하는 TCP/UDP 전달을 차단합니다. RoutingA 직접 연결에는 코어가 필요합니다. 라우터 자체 트래픽은 제외됩니다.",
       tproxyExcludedInterfaces:
         "투명 프록시를 거치지 않을 네트워크 인터페이스 접두사를 설정합니다. 와일드카드 *를 지원합니다(iptables 모드에서는 자동으로 +로 변환). 예: docker*, veth*, wg*, ppp*. 여러 접두사는 쉼표로 구분하세요. OpenWrt에서는 기본적으로 LAN 브리지 트래픽도 프록시를 거칩니다. 여기에 br-*를 추가하면 제외됩니다.",
       tunAutoRoute:
@@ -702,6 +739,7 @@ export default {
     invalidCustomIps:
       "사용자 지정 IP는 한 줄에 하나의 CIDR이어야 합니다. 예: 10.0.0.0/8",
     saveFailed: "직접 연결 IP 그룹 저장 실패: {message}",
+    ru: "러시아",
     cn: "중국 본토",
     private: "사설 네트워크",
     us: "미국",

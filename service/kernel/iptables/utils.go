@@ -127,7 +127,10 @@ func isNftablesSupported(nftablesSupport string, docker bool) bool {
 }
 
 func GetWhiteListIPs() ([]string, []string, error) {
-	dataModal := configure.GetTproxyWhiteIpGroups()
+	return whiteListIPs(configure.GetTproxyWhiteIpGroups())
+}
+
+func whiteListIPs(dataModal configure.TproxyWhiteIpGroups) ([]string, []string, error) {
 
 	var ipv4List []string
 	var ipv6List []string
