@@ -54,6 +54,20 @@ test("editing a VLESS node preserves the ECH parameter", () => {
   expect(edited.searchParams.get("ech")).toBe(ech);
 });
 
+test("editing a VLESS TCP node keeps its FinalMask on TCP only", () => {
+  const fm =
+    '{"tcp":[{"type":"header-custom","settings":{"clients":[[{"type":"str","packet":"A+B C"}]]}}]}';
+  for (const type of ["tcp", "raw"]) {
+    const query = new URLSearchParams({ type, fm });
+    const link = `vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?${query}`;
+    const form = parseShareLink(link)!;
+    form.ps = "renamed node";
+    expect(new URL(generateShareLink(form)!).searchParams.get("fm")).toBe(fm);
+    form.net = "ws";
+    expect(new URL(generateShareLink(form)!).searchParams.get("fm")).toBeNull();
+  }
+});
+
 test("a vless xhttp link keeps the core's padding fields through parse and generate", () => {
   const link =
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?encryption=none&security=tls&sni=example.com&type=xhttp&path=%2Fx&xhttpMode=packet-up&xPaddingObfsMode=true&xPaddingKey=pk&xPaddingHeader=Referer&xPaddingPlacement=cookie&xPaddingMethod=tokenish";

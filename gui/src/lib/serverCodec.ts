@@ -124,6 +124,8 @@ export function parseShareLink(url: string): ShareForm | null {
     if (o.alpn !== "") {
       o.alpn = decodeSafe(o.alpn);
     }
+    // Go encodes spaces in a mask's packet as "+" and literal pluses as "%2B".
+    if (u.params.fm) o.fm = new URLSearchParams(u.query).get("fm");
     if (o.net === "mkcp" || o.net === "kcp") {
       o.path = u.params.seed;
     }
@@ -407,6 +409,9 @@ export function generateShareLink(srcObj: ShareForm): string | null {
       }
       if (srcObj.tls === "tls" && srcObj.echConfigList) {
         query.ech = srcObj.echConfigList;
+      }
+      if (srcObj.fm && ["tcp", "raw"].includes(srcObj.net)) {
+        query.fm = srcObj.fm;
       }
       if (srcObj.net === "ws") {
         if (srcObj.maxEarlyData) {

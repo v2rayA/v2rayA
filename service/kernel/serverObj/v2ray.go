@@ -2,6 +2,7 @@ package serverObj
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -94,6 +95,8 @@ type V2Ray struct {
 	InitialWindowsSize     string `json:"initialWindowsSize,omitempty"`  // gRPC InitialWindowsSize
 	V                      string `json:"v"`
 	Protocol               string `json:"protocol"`
+
+	FinalMask *coreObj.FinalMask `json:"finalmask,omitempty"`
 }
 
 // queryInt parses an integer query parameter; returns 0 if missing or invalid.
@@ -302,6 +305,20 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	}
 	if data.Net == "" {
 		data.Net = "tcp"
+	}
+	if fm := u.Query().Get("fm"); fm != "" && (strings.EqualFold(data.Net, "tcp") || strings.EqualFold(data.Net, "raw")) {
+		var mask *coreObj.FinalMask
+		if err := json.Unmarshal([]byte(fm), &mask); err != nil || mask == nil {
+			return nil, fmt.Errorf("%w: invalid vless fm object", ErrInvalidParameter)
+		}
+		for _, layer := range mask.Tcp {
+			if strings.TrimSpace(layer.Type) == "" || (len(layer.Settings) > 0 && layer.Settings[0] != '{') {
+				return nil, fmt.Errorf("%w: invalid vless fm TCP layer", ErrInvalidParameter)
+			}
+		}
+		if len(mask.Tcp) > 0 {
+			data.FinalMask = &coreObj.FinalMask{Tcp: mask.Tcp}
+		}
 	}
 	if data.Net == "grpc" {
 		data.Path = u.Query().Get("serviceName")
@@ -566,6 +583,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				},
 			}
 		case "vless":
+			core.StreamSettings.FinalMask = v.FinalMask
 			security := v.Security
 			if security == "" {
 				security = "auto"
@@ -900,6 +918,10 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "headerType", v.Type)
 			setValue(&query, "seed", v.Path)
 		case "tcp", "raw":
+			if v.FinalMask != nil {
+				fm, _ := json.Marshal(v.FinalMask)
+				setValue(&query, "fm", string(fm))
+			}
 			setValue(&query, "headerType", v.Type)
 			setValue(&query, "host", v.Host)
 			setValue(&query, "path", v.Path)
