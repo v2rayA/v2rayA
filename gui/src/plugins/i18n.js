@@ -5,7 +5,15 @@ import messages from "../locales";
 
 // Create i18n instance with options
 let locale = "en";
-const _lang = typeof localStorage === "undefined" ? "" : localStorage["_lang"];
+export let storageBlocked = false;
+let _lang;
+try {
+  _lang = window.localStorage?._lang;
+} catch (err) {
+  if (!(err instanceof window.DOMException) || err.name !== "SecurityError")
+    throw err;
+  storageBlocked = true;
+}
 if (_lang && _lang in messages) {
   locale = _lang;
 } else {
