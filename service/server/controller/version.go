@@ -15,6 +15,7 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/v2ray/service"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
 	"github.com/v2rayA/v2rayA/pkg/util/privilege"
+	updates "github.com/v2rayA/v2rayA/server/service"
 )
 
 func GetVersion(ctx *gin.Context) {
@@ -39,10 +40,11 @@ func GetVersion(ctx *gin.Context) {
 		coreVersion = ver
 	}
 
+	found, remote := updates.UpdateVersion()
 	common.ResponseSuccess(ctx, gin.H{
 		"version":          conf.Version,
-		"foundNew":         conf.FoundNew,
-		"remoteVersion":    conf.RemoteVersion,
+		"foundNew":         found,
+		"remoteVersion":    remote,
 		"serviceValid":     service.IsV2rayServiceValid(),
 		"v5":               versionErr == nil,
 		"lite":             lite,

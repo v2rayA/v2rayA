@@ -6,8 +6,6 @@ import (
 
 var (
 	Version             = "debug"
-	FoundNew            = false
-	RemoteVersion       = ""
 	TickerUpdateGFWList *time.Ticker
 )
 
