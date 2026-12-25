@@ -259,6 +259,7 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 			Servers:      uniqueServers,
 			Info:         meta.info,
 			ProfileTitle: meta.profileTitle,
+			RoutingOffer: meta.offer,
 		}})
 	}
 	return
