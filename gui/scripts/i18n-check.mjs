@@ -23,6 +23,7 @@ const srcDir = join(root, "src");
 // the prefix exists in en.
 const dynamicPrefixes = [
   "backend.",
+  "appUpdate.status.",
   "docs.sections.",
   "routingA.templates.",
   "log.",
