@@ -16,11 +16,13 @@ import {
 } from "@mdi/js";
 import OutboundMenu from "@/components/OutboundMenu.vue";
 import TrafficChart from "@/components/TrafficChart.vue";
+import { getOutbound } from "@/api";
 import { useTraffic } from "@/composables/useTraffic";
 import { formatBytes, formatRate } from "@/lib/format";
 import { useDashboard } from "./dashboard/model";
 import type { SubscriptionAction } from "./proxies/model";
 import {
+  groupStrategies,
   transparentModes,
   transparentTypes,
   pacModes,
@@ -112,11 +114,28 @@ const slowest = computed(() =>
 );
 
 // the node picker: "auto" or one member's key; picking calls selectNode
+const pickerOpen = ref(false);
+const strategy = ref<string>();
+watch(
+  () => (pickerOpen.value ? store.outboundName : undefined),
+  async (outbound, _, onCleanup) => {
+    strategy.value = undefined;
+    if (!outbound) return;
+    let current = true;
+    onCleanup(() => (current = false));
+    const group = await getOutbound(outbound).catch(() => undefined);
+    if (current) strategy.value = group?.setting.type;
+  },
+);
 const selectionValue = computed(
   () => members.value.find((m) => m.which.selected)?.key ?? "auto",
 );
 const selectionItems = computed(() => [
-  { value: "auto", title: t("dashboard.autoFastest"), subtitle: "" },
+  {
+    value: "auto",
+    title: t("dashboard.autoFastest"),
+    subtitle: groupStrategies(t).find((s) => s.value === strategy.value)?.title,
+  },
   ...members.value.map((m) => ({
     value: m.key,
     title: m.row.name || m.row.address,
@@ -238,7 +257,7 @@ defineExpose({ sync });
           class="bg-transparent"
         />
         <template v-else-if="members.length">
-          <v-menu>
+          <v-menu v-model="pickerOpen">
             <template #activator="{ props: menu }">
               <v-btn
                 v-bind="menu"
@@ -295,16 +314,22 @@ defineExpose({ sync });
             >
           </div>
           <div class="dashboard-actions d-flex justify-end">
-            <v-btn variant="text" @click="editGroup">{{
-              t("dashboard.editGroup")
-            }}</v-btn>
+            <v-btn
+              :disabled="store.automaticOutbounds.includes(store.outboundName)"
+              variant="text"
+              @click="editGroup"
+              >{{ t("dashboard.editGroup") }}</v-btn
+            >
           </div>
         </template>
         <template v-else>
           <p class="md3-body-medium mb-4">{{ t("dashboard.emptyGroup") }}</p>
-          <v-btn variant="text" @click="editGroup">{{
-            t("dashboard.editGroup")
-          }}</v-btn>
+          <v-btn
+            :disabled="store.automaticOutbounds.includes(store.outboundName)"
+            variant="text"
+            @click="editGroup"
+            >{{ t("dashboard.editGroup") }}</v-btn
+          >
         </template>
       </v-card>
 
