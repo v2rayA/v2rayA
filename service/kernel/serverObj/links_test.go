@@ -316,6 +316,67 @@ func TestVlessEncryptionAndPqvReachConfigAndRoundTrip(t *testing.T) {
 	}
 }
 
+func TestVlessTCPFinalMaskSurvivesImportStorageAndExport(t *testing.T) {
+	const fm = `{"tcp":[{"type":"header-custom","settings":{"clients":[[{"type":"hex","packet":"01020304"}]],"servers":[[{"type":"array","packet":[5,6,7,8]}]]}}]}`
+	for _, network := range []string{"tcp", "raw"} {
+		link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?type=" + network + "&fm=" + url.QueryEscape(fm)
+		obj, err := NewFromLink("vless", link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored V2Ray
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := stored.Configuration(PriorInfo{Tag: "proxy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream, err := json.Marshal(cfg.CoreOutbound.StreamSettings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(stream), `"finalmask":`+fm) {
+			t.Errorf("%s stream settings lost fm: %s", network, stream)
+		}
+		exported, err := url.Parse(stored.ExportToURL())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := exported.Query().Get("fm"); got != fm {
+			t.Errorf("%s exported fm = %q, want %q", network, got, fm)
+		}
+	}
+}
+
+func TestVlessRejectsMalformedTCPFinalMask(t *testing.T) {
+	for _, fm := range []string{`{`, `null`, `{"tcp":{}}`, `{"tcp":[{}]}`, `{"tcp":[{"type":"header-custom","settings":42}]}`} {
+		if _, err := ParseVlessURL("vless://uuid@example.com:443?fm=" + url.QueryEscape(fm)); err == nil {
+			t.Errorf("accepted malformed fm %q", fm)
+		}
+	}
+}
+
+func TestVlessTCPFinalMaskScope(t *testing.T) {
+	for _, tc := range []struct{ network, fm string }{
+		{"ws", `{"tcp":[{"type":"header-custom"}]}`},
+		{"tcp", `{"udp":[{"type":"header-custom"}]}`},
+	} {
+		node, err := ParseVlessURL("vless://uuid@example.com:443?type=" + tc.network + "&fm=" + url.QueryEscape(tc.fm))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := node.Configuration(PriorInfo{Tag: "proxy"})
+		if err != nil || cfg.CoreOutbound.StreamSettings.FinalMask != nil {
+			t.Fatalf("unexpected mask for %s %s: %+v, %v", tc.network, tc.fm, cfg, err)
+		}
+	}
+}
+
 func TestVlessECHSurvivesImportStorageAndExport(t *testing.T) {
 	const ech = "AAH+/w=="
 	q := url.Values{"type": {"xhttp"}, "security": {"tls"}, "sni": {"example.com"}, "ech": {ech}}

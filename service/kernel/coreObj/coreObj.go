@@ -259,8 +259,10 @@ type HysteriaSettings struct {
 	Auth    string `json:"auth,omitempty"`
 }
 type FinalMask struct {
+	Tcp []TcpMask `json:"tcp,omitempty"`
 	Udp []UdpMask `json:"udp,omitempty"`
 }
+type TcpMask UdpMask
 type UdpMask struct {
 	Type     string          `json:"type"`
 	Settings json.RawMessage `json:"settings,omitempty"`
