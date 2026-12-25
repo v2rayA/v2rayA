@@ -1,11 +1,12 @@
 package service
 
 import (
-	"sync"
 	"time"
+
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
 
-var ConfigurationMu sync.Mutex
+var ConfigurationMu = &v2ray.ConfigurationMu
 
 type subscriptionProbeResult struct {
 	latency time.Duration

@@ -57,7 +57,10 @@ func run() error {
 	}
 	stopAutomation := func() {}
 	cleanup := func() {
+		v2ray.ProcessManager.MarkShuttingDown()
 		stopAutomation()
+		service.ConfigurationMu.Lock()
+		defer service.ConfigurationMu.Unlock()
 		fmt.Println("Quitting...")
 		v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
 		v2ray.ProcessManager.Stop(false)
@@ -71,9 +74,7 @@ func run() error {
 	switch lastExit {
 	case configure.LastKernelExitCrashed:
 		log.Warn("v2ray-core exited abnormally the last time; check the logs for details")
-		// Even if the kernel crashed, the running flag was set to false by
-		// handleUnexpectedStop, so shouldStart will be false. We do NOT attempt
-		// to auto-start after a crash to give the user a chance to inspect.
+		// Recovery is limited to the current service lifetime. Never replay a crash at boot.
 		if shouldStart {
 			// This shouldn't normally happen if handleUnexpectedStop correctly
 			// cleared the flag, but be defensive.

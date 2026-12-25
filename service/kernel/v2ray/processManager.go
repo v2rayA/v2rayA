@@ -22,6 +22,7 @@ type CoreProcessManager struct {
 	shuttingDown     atomic.Bool
 	p                *Process
 	startMu          sync.Mutex
+	recovery         coreRecovery
 	mu               sync.Mutex
 	generation       uint64
 	testing          bool
@@ -235,6 +236,7 @@ func (m *CoreProcessManager) afterStop(p *Process) {
 
 func (m *CoreProcessManager) Stop(saveRunning bool) {
 	m.mu.Lock()
+	m.recovery.cancel()
 	defer m.mu.Unlock()
 	if m.p == nil {
 		return
@@ -273,6 +275,7 @@ func (m *CoreProcessManager) stop(saveRunning bool) {
 	m.afterStop(p)
 
 	m.p = nil
+	m.recovery.started = time.Time{}
 
 	// Notify connected frontend clients that the proxy is no longer running.
 	ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": false, "networkPaused": false})
@@ -296,10 +299,17 @@ func (m *CoreProcessManager) handleUnexpectedStop(p *Process) {
 		m.stop(false)
 		return
 	}
+	started := m.recovery.started
 	m.stop(true)
 	// Override the default status (Stop() would have saved "running" or "stopped")
 	// to record the abnormal exit so the startup code can warn the user.
 	_ = configure.SetLastKernelExitStatus(configure.LastKernelExitCrashed)
+	if !started.IsZero() && !m.testing && p.template.Setting.AutoRestartCore {
+		if time.Since(started) >= 5*time.Minute {
+			m.recovery.attempts = 0
+		}
+		m.scheduleRecoveryLocked()
+	}
 }
 
 // runPreStartHook executes the configured core pre-start hook.
@@ -389,7 +399,11 @@ func (m *CoreProcessManager) afterStart(p *Process, generation uint64) (err erro
 	return m.checkProcessOwner(p, generation)
 }
 
-func (m *CoreProcessManager) Start(t *Template) (err error) {
+func (m *CoreProcessManager) Start(t *Template) error {
+	return m.start(t, nil)
+}
+
+func (m *CoreProcessManager) start(t *Template, retry *recoveryTimer) (err error) {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
 	// Phase 1 (pre-lock): lightweight checks that do not depend on whether a
@@ -406,6 +420,14 @@ func (m *CoreProcessManager) Start(t *Template) (err error) {
 	// afterStart is deferred to Phase 3 so that heavy operations (DNS, TUN,
 	// transparent-proxy hooks) do not block while the lock is held.
 	m.mu.Lock()
+	if retry != nil && (m.recovery.timer != retry || m.p != nil || m.testing || m.shuttingDown.Load()) {
+		m.mu.Unlock()
+		_ = t.Close()
+		return nil
+	}
+	if retry == nil {
+		m.recovery.cancel()
+	}
 	m.stop(true)
 	// A marker left by a start that never committed is torn down first. A
 	// teardown that fails is logged, not fatal: refusing every later start
@@ -485,7 +507,9 @@ func (m *CoreProcessManager) Start(t *Template) (err error) {
 	if err = configure.SetHostState(nil); err != nil {
 		return err
 	}
+	m.recovery.timer = nil
 	if !testing {
+		m.recovery.started = time.Now()
 		ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": true, "networkPaused": false})
 	}
 	return nil

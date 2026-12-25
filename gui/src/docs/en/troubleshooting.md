@@ -32,3 +32,7 @@ Stop the service, run `v2raya --reset-password` as the account the service uses 
 
 
 Node checks use the mode selected in Settings for both the dashboard and the node list. “To server” measures transport reachability; “Through proxy” requests the configured HTTP(S) URL through each tested node. An empty URL uses `https://gstatic.com/generate_204`. Only 2xx responses pass; redirects are not followed. A failed request can mean a problem with the target website, not necessarily a dead node. Checks run in a separate temporary core and do not change group membership or balancing.
+
+## Restart the core after a crash
+
+Try again after 5, 15, 30 and 60 seconds. Stopping the core manually cancels retries. Off by default. Only an unexpected exit after a successful start triggers recovery. Each attempt requires at least 32 MiB of available memory. A skipped attempt counts toward the limit. Five minutes of stable operation reset the limit. Turning the setting off or stopping v2rayA cancels pending retries. A recorded crash does not trigger a new attempt at startup.

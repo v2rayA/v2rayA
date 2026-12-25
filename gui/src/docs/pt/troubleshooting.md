@@ -32,3 +32,7 @@ Pare o serviço, execute `v2raya --reset-password` com a conta usada pelo servi�
 
 
 O modo de verificação nas configurações vale para o painel e a lista de nós. “Até o servidor” verifica a conectividade de transporte; “Pelo proxy” solicita a URL HTTP(S) por cada nó. Uma URL vazia usa `https://gstatic.com/generate_204`. Apenas respostas 2xx passam; redirecionamentos não são seguidos. A falha pode ser do site de destino. As verificações usam um núcleo temporário separado, sem alterar os grupos ou o balanceamento.
+
+## Reiniciar o núcleo após uma falha
+
+Novas tentativas após 5, 15, 30 e 60 segundos. Parar o núcleo manualmente cancela as tentativas. Desativado por padrão. A recuperação só ocorre se o núcleo encerrar inesperadamente após iniciar com sucesso. Cada tentativa exige pelo menos 32 MiB de memória disponível. Tentativas ignoradas contam para o limite. Após cinco minutos de operação estável, o contador é zerado. Desativar a opção ou parar o v2rayA cancela as tentativas. Falhas anteriores não geram novas tentativas na inicialização.
