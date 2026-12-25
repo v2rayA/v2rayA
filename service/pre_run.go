@@ -10,6 +10,7 @@ import (
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/ipforward"
+	"github.com/v2rayA/v2rayA/kernel/iptables"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"github.com/v2rayA/v2rayA/server/router"
@@ -47,8 +48,17 @@ func recoverPendingHostState() {
 }
 
 func run() error {
-	recoverPendingHostState()
 	setting := configure.GetSettingNotNil()
+	if setting.ForwardKillSwitch {
+		// Install the deny rule before loading potentially large GeoIP groups.
+		// If their transaction fails, the empty allowlist stays in force.
+		if err := iptables.SetForwardKillSwitch(true, configure.TproxyWhiteIpGroups{}); err != nil {
+			log.Error("forwarding kill switch could not be installed: %v", err)
+		} else if err := iptables.SetForwardKillSwitch(true, configure.GetTproxyWhiteIpGroups()); err != nil {
+			log.Warn("forwarding kill switch is blocking all forwarded TCP/UDP: %v", err)
+		}
+	}
+	recoverPendingHostState()
 	if configure.MigrateOpenWrtBridgeExclusion(setting, common.IsOpenWrt()) {
 		if err := configure.SetSetting(setting); err != nil {
 			return fmt.Errorf("migrate OpenWrt TPROXY interface exclusions: %w", err)

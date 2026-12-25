@@ -10,6 +10,7 @@ import (
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/iptables"
 	v2ray "github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/service"
@@ -59,6 +60,9 @@ func GetVersion(ctx *gin.Context) {
 			}
 			return ""
 		}(),
+
+		"forwardKillSwitchSupported": iptables.IsNft() && lite == 0,
+
 		"hasAccounts":    configure.HasAnyAccounts(),
 		"lastKernelExit": configure.GetLastKernelExitStatus(),
 		"docker":         common.IsDocker(),

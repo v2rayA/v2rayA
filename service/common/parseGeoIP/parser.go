@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -75,7 +76,7 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 
 	// GeoIPList contains repeated GeoIP messages in field 1. Decoding the
 	// complete list expands a roughly 22 MiB asset to hundreds of MiB in
-	// memory. Decode one entry at a time and stop at the requested country.
+	// memory. Skip unrelated CIDRs and stop at the requested country.
 	for len(data) > 0 {
 		number, wireType, n := protowire.ConsumeTag(data)
 		if n < 0 {
@@ -90,6 +91,9 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 			}
 			data = data[consumed:]
 
+			if canSkipGeoIP(entryData, countryCode) {
+				continue
+			}
 			var geo GeoIP
 			if err := proto.Unmarshal(entryData, &geo); err != nil {
 				return ipv4List, ipv6List, err
@@ -121,4 +125,40 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 	}
 
 	return ipv4List, ipv6List, nil
+}
+
+// Avoid allocating CIDRs for preceding countries. Fall back to the generated
+// decoder on unfamiliar or malformed input so it still reports errors.
+func canSkipGeoIP(data []byte, countryCode string) bool {
+	var country []byte
+	for len(data) > 0 {
+		num, typ, n := protowire.ConsumeTag(data)
+		if n < 0 || typ != protowire.BytesType {
+			return false
+		}
+		field, size := protowire.ConsumeBytes(data[n:])
+		if size < 0 {
+			return false
+		}
+		data = data[n+size:]
+		switch num {
+		case 1:
+			if !utf8.Valid(field) {
+				return false
+			}
+			country = field // The last occurrence wins, even after CIDRs.
+		case 2:
+			// A CIDR contains only bytes and a varint, both checked on the wire.
+			for len(field) > 0 {
+				id, kind, m := protowire.ConsumeField(field)
+				if m < 0 || !id.IsValid() || kind == protowire.StartGroupType {
+					return false
+				}
+				field = field[m:]
+			}
+		default:
+			return false
+		}
+	}
+	return string(country) != countryCode
 }
