@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,7 @@ type Process struct {
 	proc           *os.Process
 	procCancel     func() // cancel func for proc
 	template       *Template
+	probeSocket    string
 	tag2WhichIndex map[string]int
 	done           chan struct{}
 	expectedStop   atomic.Bool
@@ -97,8 +99,17 @@ func NewProcess(tmpl *Template,
 	if err = prestart(); err != nil {
 		return nil, err
 	}
-	proc, err := StartCoreProcess(pCtx)
+	// Only the parent and this instance may exchange probe configurations.
+	if runtime.GOOS == "linux" {
+		if dir, socketErr := os.MkdirTemp("", "v2raya-ipc-"); socketErr != nil {
+			log.Warn("Node checks unavailable: %v", socketErr)
+		} else {
+			process.probeSocket = filepath.Join(dir, "probe")
+		}
+	}
+	proc, err := startCoreProcess(pCtx, process.probeSocket)
 	if err != nil {
+		process.removeProbeSocket()
 		var coded *common.CodedError
 		if errors.As(err, &coded) {
 			return nil, err
@@ -107,6 +118,7 @@ func NewProcess(tmpl *Template,
 	}
 	rollbackStage = 1 // xray 已启动
 	if err = poststart(); err != nil {
+		process.removeProbeSocket()
 		return nil, err
 	}
 	process.proc = proc
@@ -114,6 +126,7 @@ func NewProcess(tmpl *Template,
 	go func() {
 		defer close(process.done)
 		p, e := proc.Wait()
+		process.removeProbeSocket()
 		if process.expectedStop.Load() {
 			// canceled by v2rayA
 			return
@@ -226,9 +239,15 @@ func (p *Process) WaitUntilExit(ctx context.Context) error {
 	}
 }
 
-func RunWithLog(ctx context.Context, name string, argv []string, dir string, env []string) (*os.Process, error) {
-	cmd := exec.CommandContext(ctx, name)
+// NewCoreCommand ties both service and probe cores to the lifetime of v2rayA.
+func NewCoreCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
 	setCoreParentDeathSignal(cmd)
+	return cmd
+}
+
+func RunWithLog(ctx context.Context, name string, argv []string, dir string, env []string) (*os.Process, error) {
+	cmd := NewCoreCommand(ctx, name)
 	cmd.Args = argv
 	cmd.Dir = dir
 	cmd.Env = env
@@ -241,7 +260,7 @@ func RunWithLog(ctx context.Context, name string, argv []string, dir string, env
 	return cmd.Process, nil
 }
 
-func StartCoreProcess(ctx context.Context) (*os.Process, error) {
+func startCoreProcess(ctx context.Context, probeSocket string) (*os.Process, error) {
 	v2rayBinPath, err := where.GetV2rayBinPath()
 	if err != nil {
 		return nil, err
@@ -267,7 +286,8 @@ func StartCoreProcess(ctx context.Context) (*os.Process, error) {
 	env := make([]string, 0, len(os.Environ())+4)
 	for _, e := range os.Environ() {
 		// Skip existing V2RAY_LOCATION_ASSET, XRAY_LOCATION_ASSET, V2RAY_CONF_GEOLOADER
-		if strings.HasPrefix(e, "V2RAY_LOCATION_ASSET=") ||
+		if strings.HasPrefix(e, "V2RAYA_PROBE_SOCKET=") ||
+			strings.HasPrefix(e, "V2RAY_LOCATION_ASSET=") ||
 			strings.HasPrefix(e, "XRAY_LOCATION_ASSET=") ||
 			strings.HasPrefix(e, "V2RAY_CONF_GEOLOADER=") {
 			continue
@@ -278,6 +298,9 @@ func StartCoreProcess(ctx context.Context) (*os.Process, error) {
 	// Add asset directory to environment based on core type.
 	// v2raya_core is based on xray-core and uses XRAY_LOCATION_ASSET.
 	env = append(env, "XRAY_LOCATION_ASSET="+assetDir)
+	if probeSocket != "" {
+		env = append(env, "V2RAYA_PROBE_SOCKET="+probeSocket)
+	}
 
 	// Check memory and set geoloader mode
 	memstat, err := mem.VirtualMemory()

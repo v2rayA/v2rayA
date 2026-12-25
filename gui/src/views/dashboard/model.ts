@@ -51,7 +51,7 @@ export interface DashboardMember {
   latency: string;
   /** the observatory's delay */
   delay?: number;
-  /** the number behind `latency`: the observatory's delay, else a measured ping; undefined when untested or timed out */
+  /** The displayed latency in milliseconds, if available. */
   ms?: number;
 }
 
@@ -91,7 +91,7 @@ export function useDashboard() {
           sameWhich(entry.which, which),
         );
         const delay =
-          status && Number.isFinite(status.delay) && status.delay >= 0
+          status?.alive && Number.isFinite(status.delay) && status.delay >= 0
             ? status.delay
             : undefined;
         const key = JSON.stringify([
@@ -102,6 +102,14 @@ export function useDashboard() {
           row.address,
           row.name,
         ]);
+        // A failed observation carries a zero delay even without a single successful probe.
+        const latency =
+          measured.value.get(key) ??
+          (status?.alive === false
+            ? t("latency.unavailable")
+            : delay !== undefined
+              ? `${delay} ms`
+              : row.pingLatency || "—");
         return [
           {
             key,
@@ -109,12 +117,8 @@ export function useDashboard() {
             row,
             delay,
             alive: status?.alive ?? false,
-            latency:
-              measured.value.get(key) ??
-              (delay !== undefined ? `${delay} ms` : row.pingLatency || "—"),
-            ms:
-              delay ??
-              parseMs(measured.value.get(key) ?? row.pingLatency ?? ""),
+            latency,
+            ms: parseMs(latency),
           },
         ];
       }),
@@ -328,16 +332,19 @@ export function useDashboard() {
   async function testMembers() {
     if (!members.value.length || testing.value) return;
     testing.value = "all";
+    const update = (which: Which) => {
+      if (probes.signal.aborted) return;
+      const member = members.value.find((m) => sameWhich(m.which, which));
+      if (member && which.pingLatency)
+        measured.value.set(member.key, which.pingLatency);
+    };
     try {
       const result = await getNodeLatency(
         members.value.map((m) => m.which),
         probes.signal,
+        update,
       );
-      for (const which of result.whiches) {
-        const member = members.value.find((m) => sameWhich(m.which, which));
-        if (member && which.pingLatency)
-          measured.value.set(member.key, which.pingLatency);
-      }
+      result.whiches.forEach(update);
     } catch (err) {
       if (!probes.signal.aborted) notify.warning(errorText(err));
     } finally {
@@ -348,9 +355,7 @@ export function useDashboard() {
   async function refreshSubscription(id: number, bypassProxy = false) {
     updating.value = id;
     try {
-      apply(
-        await putSubscription({ _type: "subscription", id }, bypassProxy),
-      );
+      apply(await putSubscription({ _type: "subscription", id }, bypassProxy));
       measured.value.clear();
     } catch (err) {
       notify.warning(errorText(err));

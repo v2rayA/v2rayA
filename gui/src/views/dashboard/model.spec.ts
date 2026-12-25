@@ -317,7 +317,7 @@ describe("dashboard", () => {
         .get(".dashboard-latency")
         .findAll(".v-list-item")
         .map((item) => item.text()),
-    ).toEqual(["Fast20 ms", "Standalone90 ms", "Dead1 ms"]);
+    ).toEqual(["Fast20 ms", "Standalone90 ms", "DeadUnavailable"]);
     store.observatory = {};
     await flushPromises();
     expect(connection()).not.toContain("Fast");
@@ -337,8 +337,38 @@ describe("dashboard", () => {
     expect(getNodeLatency).toHaveBeenLastCalledWith(
       [{ _type: "server", id: 1 }],
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(connection()).toContain("17ms");
+  });
+
+  test("distinguishes a failed probe from a live zero delay in the picker", async () => {
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+    const store = useAppStore();
+    const connection = wrapper.get(".dashboard-connection");
+    expect(connection.text()).toContain("24ms");
+    store.observatory.proxy = [
+      {
+        which: { _type: "server", id: 1 },
+        alive: false,
+        delay: 0,
+        outbound_tag: "",
+        last_seen_time: 0,
+        last_try_time: 0,
+      },
+    ];
+    await flushPromises();
+    expect(connection.text()).toContain("Unavailable");
+    expect(wrapper.get(".dashboard-latency").text()).not.toContain("0 ms");
+    await connection.get(".dashboard-node-name").trigger("click");
+    await flushPromises();
+    const item = document.querySelectorAll('[role="menuitemradio"]')[1];
+    expect(item.textContent).toContain("Unavailable");
+    store.observatory.proxy[0].alive = true;
+    await flushPromises();
+    expect(connection.text()).toContain("0 ms");
+    expect(item.textContent).toContain("0 ms");
   });
 
   test("chooses a member and returns to automatic routing through the picker", async () => {
@@ -465,7 +495,8 @@ describe("dashboard", () => {
     expect(putSubscription).not.toHaveBeenCalled();
     expect(dialogState.stack).toHaveLength(1);
     expect(dialogState.stack[0].props).toMatchObject({
-      message: "The core is stopped. Update all subscriptions without the proxy?",
+      message:
+        "The core is stopped. Update all subscriptions without the proxy?",
     });
 
     closeDialog(dialogState.stack[0].id, true);
