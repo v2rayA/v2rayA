@@ -173,6 +173,20 @@ func SetVmessInbound(vmess *coreObj.Inbound) (err error) {
 	return nil
 }
 
+// setAccountAuth makes the inbound accept only the listed accounts. SOCKS
+// reads "password" as the auth mode; an HTTP inbound checks passwords as soon
+// as its account list is non-empty, so the same settings serve both.
+func setAccountAuth(ib *coreObj.Inbound, accounts []configure.HttpAccount) {
+	if ib.Settings == nil {
+		ib.Settings = &coreObj.InboundSettings{}
+	}
+	ib.Settings.Auth = "password"
+	ib.Settings.Accounts = make([]coreObj.Account, 0, len(accounts))
+	for _, account := range accounts {
+		ib.Settings.Accounts = append(ib.Settings.Accounts, coreObj.Account{User: account.Username, Pass: account.Password})
+	}
+}
+
 func (t *Template) setInbound(setting *configure.Setting) error {
 	p := configure.GetPortsNotNil()
 	if p != nil {
@@ -186,6 +200,13 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 		}
 		for i := 0; i < 5 && i < len(t.Inbounds); i++ {
 			t.Inbounds[i].Listen = listenAddr
+		}
+		if p.HttpAuth.Enabled && len(p.HttpAuth.Accounts) > 0 {
+			for i := 0; i < 5 && i < len(t.Inbounds); i++ {
+				if t.Inbounds[i].Tag == "http" || t.Inbounds[i].Tag == "rule-http" {
+					setAccountAuth(&t.Inbounds[i], p.HttpAuth.Accounts)
+				}
+			}
 		}
 		vmess := &t.Inbounds[4]
 		vmess.Port = p.Vmess
@@ -220,13 +241,7 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 			ib.Settings = &coreObj.InboundSettings{UDP: true}
 		}
 		if ci.Username != "" || ci.Password != "" {
-			if ib.Settings == nil {
-				ib.Settings = &coreObj.InboundSettings{}
-			}
-			// socks calls it "password", http "noauth"/accounts; both read the
-			// same account list.
-			ib.Settings.Auth = "password"
-			ib.Settings.Accounts = []coreObj.Account{{User: ci.Username, Pass: ci.Password}}
+			setAccountAuth(&ib, []configure.HttpAccount{{Username: ci.Username, Password: ci.Password}})
 		}
 		t.Inbounds = append(t.Inbounds, ib)
 

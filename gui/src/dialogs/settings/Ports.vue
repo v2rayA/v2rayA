@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { mdiPlus } from "@mdi/js";
+import { mdiDeleteOutline, mdiEye, mdiEyeOff, mdiPlus } from "@mdi/js";
 import { getPorts, putPorts } from "@/api";
+import type { HttpAuthAccount } from "@/api/types";
 import { probe } from "@/api/client";
 import { errorText } from "@/api/errors";
 import { useDialog, useNotify } from "@/composables";
@@ -30,6 +31,8 @@ const ports = reactive({
 const services = ref<string[]>(["LoggerService"]);
 const supportedServices = ["HandlerService", "LoggerService", "StatsService"];
 const vmessLink = ref("");
+const httpAuth = ref({ enabled: false, accounts: [] as HttpAuthAccount[] });
+const showHttpAuthPasswords = ref(false);
 const loading = ref(true);
 const backendReady = ref(false);
 const saving = ref(false);
@@ -54,6 +57,10 @@ const fields = [
   { key: "vmess", label: "customAddressPort.portVmess", placeholder: "0" },
   { key: "api", label: "customAddressPort.portApi", placeholder: "0" },
 ] as const;
+const httpAuthItems = computed(() => [
+  { value: false, title: t("customAddressPort.httpAuthOff") },
+  { value: true, title: t("customAddressPort.httpAuthOn") },
+]);
 const normalizedAddress = computed(() => address.value.replace(/\/$/, ""));
 const addressChanged = computed(
   () => normalizedAddress.value !== store.backendAddress.replace(/\/$/, ""),
@@ -75,6 +82,13 @@ onMounted(async () => {
     }
     services.value = res.api.services ?? [];
     vmessLink.value = res.vmessLink ?? "";
+    httpAuth.value = {
+      enabled: res.httpAuth?.enabled ?? false,
+      accounts: (res.httpAuth?.accounts ?? []).map((account) => ({
+        username: account.username ?? "",
+        password: account.password ?? "",
+      })),
+    };
     backendReady.value = true;
   } catch (err) {
     loadError.value = t("customAddressPort.saveFailed", {
@@ -103,6 +117,51 @@ function share(link: string) {
   );
 }
 
+function setHttpAuthEnabled(enabled: boolean) {
+  httpAuth.value.enabled = enabled;
+  if (enabled && httpAuth.value.accounts.length === 0) {
+    httpAuth.value.accounts.push({ username: "", password: "" });
+  }
+}
+
+function httpAuthPayload() {
+  const rows = httpAuth.value.accounts.map((account) => ({
+    username: account.username.trim(),
+    password: account.password,
+  }));
+  const accounts = rows.filter(
+    (account) => account.username || account.password,
+  );
+  if (!httpAuth.value.enabled) return { enabled: false, accounts };
+  if (rows.length === 0) {
+    notify.warning(t("customAddressPort.httpAuthEmpty"));
+    return null;
+  }
+  const names = new Set<string>();
+  for (const [index, account] of rows.entries()) {
+    if (!account.username || !account.password) {
+      notify.warning(
+        t("customAddressPort.httpAuthIncomplete", { n: index + 1 }),
+      );
+      return null;
+    }
+    if (account.username.includes(":")) {
+      notify.warning(t("customAddressPort.httpAuthUsernameColon"));
+      return null;
+    }
+    if (names.has(account.username)) {
+      notify.warning(
+        t("customAddressPort.httpAuthDuplicate", {
+          username: account.username,
+        }),
+      );
+      return null;
+    }
+    names.add(account.username);
+  }
+  return { enabled: true, accounts: rows };
+}
+
 async function save(event: Event) {
   if (
     saving.value ||
@@ -110,10 +169,13 @@ async function save(event: Event) {
     !(event.target as HTMLFormElement).reportValidity()
   )
     return;
-  saving.value = true;
   const nextAddress = normalizedAddress.value;
+  const editingPorts = backendReady.value && !addressChanged.value;
+  const auth = editingPorts ? httpAuthPayload() : null;
+  if (editingPorts && !auth) return;
+  saving.value = true;
   try {
-    if (backendReady.value && !addressChanged.value) {
+    if (editingPorts && auth) {
       const res = await putPorts({
         socks5: parseInt(ports.socks5),
         http: parseInt(ports.http),
@@ -121,6 +183,7 @@ async function save(event: Event) {
         httpWithPac: parseInt(ports.httpWithPac),
         vmess: parseInt(ports.vmess),
         api: { port: parseInt(ports.api), services: services.value },
+        httpAuth: auth,
       });
       store.setBackendAddress(nextAddress);
       emit("close", true);
@@ -203,6 +266,97 @@ async function save(event: Event) {
                 :disabled="saving"
                 dir="ltr"
               />
+            </v-col>
+            <v-col cols="12">
+              <v-select
+                :model-value="httpAuth.enabled"
+                name="httpAuth"
+                :items="httpAuthItems"
+                :label="t('customAddressPort.portHttpAuth')"
+                :disabled="saving"
+                @update:model-value="setHttpAuthEnabled"
+              />
+              <v-expand-transition>
+                <div v-if="httpAuth.enabled">
+                  <v-sheet
+                    v-for="(account, index) in httpAuth.accounts"
+                    :key="index"
+                    color="surface-container-low"
+                    rounded="lg"
+                    class="pa-4 mb-3"
+                  >
+                    <div class="d-flex align-center mb-2">
+                      <span class="md3-title-small">
+                        {{
+                          t("customAddressPort.httpAuthAccount", {
+                            n: index + 1,
+                          })
+                        }}
+                      </span>
+                      <v-spacer />
+                      <v-tooltip :text="t('operations.delete')">
+                        <template #activator="{ props }">
+                          <v-btn
+                            v-bind="props"
+                            icon
+                            variant="text"
+                            type="button"
+                            size="40"
+                            :aria-label="t('operations.delete')"
+                            :disabled="saving"
+                            @click="httpAuth.accounts.splice(index, 1)"
+                          >
+                            <v-icon :icon="mdiDeleteOutline" size="20" />
+                          </v-btn>
+                        </template>
+                      </v-tooltip>
+                    </div>
+                    <v-row dense>
+                      <v-col cols="12" sm="6">
+                        <v-text-field
+                          v-model="account.username"
+                          name="httpAuthUsername"
+                          :label="t('customAddressPort.httpAuthUsername')"
+                          :disabled="saving"
+                          autocomplete="off"
+                          hide-details="auto"
+                          dir="ltr"
+                        />
+                      </v-col>
+                      <v-col cols="12" sm="6">
+                        <v-text-field
+                          v-model="account.password"
+                          name="httpAuthPassword"
+                          :label="t('customAddressPort.httpAuthPassword')"
+                          :type="showHttpAuthPasswords ? 'text' : 'password'"
+                          :append-inner-icon="
+                            showHttpAuthPasswords ? mdiEyeOff : mdiEye
+                          "
+                          :disabled="saving"
+                          autocomplete="off"
+                          hide-details="auto"
+                          dir="ltr"
+                          @click:append-inner="
+                            showHttpAuthPasswords = !showHttpAuthPasswords
+                          "
+                        />
+                      </v-col>
+                    </v-row>
+                  </v-sheet>
+                  <v-btn
+                    variant="tonal"
+                    type="button"
+                    class="mb-3"
+                    :prepend-icon="mdiPlus"
+                    :disabled="saving"
+                    @click="
+                      httpAuth.accounts.push({ username: '', password: '' })
+                    "
+                  >
+                    {{ t("customAddressPort.httpAuthAdd") }}
+                  </v-btn>
+                </div>
+              </v-expand-transition>
             </v-col>
           </v-row>
           <v-btn

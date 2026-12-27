@@ -323,10 +323,22 @@ export default {
     portVmess: "پورت VMess (با قانون)",
     portVmessLink: "پیوند پورت VMess",
     portApi: "پورت API (۰ برای تصادفی)",
+    portHttpAuth: "احراز هویت پروکسی HTTP",
     apiServices: "سرویس‌های API فعال",
     noVmessLink:
       "هنوز پیوند VMess وجود ندارد. ابتدا پورت VMess را تنظیم و ذخیره کنید",
     saveFailed: "ذخیره تنظیمات نشانی و پورت ناموفق بود: {message}",
+    httpAuthOff: "خاموش",
+    httpAuthOn: "روشن",
+    httpAuthAccount: "حساب {n}",
+    httpAuthUsername: "نام کاربری",
+    httpAuthPassword: "گذرواژه",
+    httpAuthAdd: "افزودن حساب",
+    httpAuthEmpty:
+      "دست‌کم یک حساب اضافه کنید یا احراز هویت پروکسی HTTP را خاموش کنید",
+    httpAuthIncomplete: "حساب {n} به نام کاربری و گذرواژه نیاز دارد",
+    httpAuthUsernameColon: "نام کاربری نمی‌تواند دو نقطه داشته باشد",
+    httpAuthDuplicate: "نام کاربری {username} بیش از یک بار آمده است",
     messages: [
       "نشانی پیش‌فرض سرویس، یعنی 0.0.0.0:2017، با تنظیم متغیر محیطی <code>V2RAYA_ADDRESS</code> و آرگومان فرمان <code>--address</code> قابل تغییر است.",
       "اگر کانتینر Docker مربوط به v2raya را به‌جای <code>--network host</code> با نگاشت پورت اجرا کنید، می‌توانید پورت‌ها را به این روش نگاشت مجدد کنید.",
@@ -798,6 +810,14 @@ export default {
     PORT_OCCUPIED: "پورت {port} از قبل در حال استفاده است.",
     INVALID_PORT: "پورت {port} نامعتبر است.",
     PORT_DUPLICATE: "پورت {port} بیش از یک بار استفاده شده است.",
+    HTTP_AUTH_EMPTY:
+      "احراز هویت پروکسی HTTP روشن است، اما فهرست حساب‌ها خالی است.",
+    HTTP_AUTH_ACCOUNT_INVALID:
+      "حساب {index} در احراز هویت پروکسی HTTP به نام کاربری و گذرواژه نیاز دارد.",
+    HTTP_AUTH_USERNAME_INVALID:
+      "نام کاربری {username} در احراز هویت پروکسی HTTP نمی‌تواند دو نقطه داشته باشد.",
+    HTTP_AUTH_USERNAME_DUPLICATE:
+      "نام کاربری {username} در احراز هویت پروکسی HTTP بیش از یک بار آمده است.",
     LINK_EMPTY: "پیوند سرور خالی است.",
     LINK_NO_SCHEME: "پیوند سرور فاقد scheme است.",
     LINK_UNSUPPORTED_SCHEME: "طرح پیوند پشتیبانی نمی‌شود: {scheme}",

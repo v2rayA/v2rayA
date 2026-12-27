@@ -32,6 +32,7 @@ const loaded = {
   vmess: 12345,
   vmessLink: "vmess://existing",
   api: { port: 23456, services: ["LoggerService", "StatsService"] },
+  httpAuth: { enabled: false, accounts: [] },
 };
 
 beforeEach(() => {
@@ -91,6 +92,7 @@ describe("the address and ports dialog", () => {
       httpWithPac: 20173,
       vmess: 12346,
       api: { port: 23457, services: ["HandlerService"] },
+      httpAuth: { enabled: false, accounts: [] },
     });
     expect(api.probe).not.toHaveBeenCalled();
     expect(w.emitted("close")).toEqual([[true]]);
@@ -186,5 +188,162 @@ describe("the address and ports dialog", () => {
     await flushPromises();
     expect(api.probe).toHaveBeenCalledWith("");
     expect(api.resetSession).toHaveBeenCalledWith({ backendAddress: "" });
+  });
+
+  test("enables HTTP proxy authentication, adds accounts and sends them", async () => {
+    const w = mountWithApp(PortsDialog);
+    await flushPromises();
+    expect(w.find('input[name="httpAuthUsername"]').exists()).toBe(false);
+    const authSelect = w.findAllComponents({ name: "VSelect" })[1];
+    expect(authSelect.props("label")).toBe(en.customAddressPort.portHttpAuth);
+    authSelect.vm.$emit("update:modelValue", true);
+    await flushPromises();
+    expect(
+      w.findAll<HTMLInputElement>('input[name="httpAuthUsername"]'),
+    ).toHaveLength(1);
+    await w.get('input[name="httpAuthUsername"]').setValue(" alice ");
+    await w.get('input[name="httpAuthPassword"]').setValue("secret");
+    await w
+      .findAll("button")
+      .find((b) => b.text() === en.customAddressPort.httpAuthAdd)!
+      .trigger("click");
+    await flushPromises();
+    const usernames = w.findAll<HTMLInputElement>(
+      'input[name="httpAuthUsername"]',
+    );
+    expect(usernames).toHaveLength(2);
+    await usernames[1].setValue("bob");
+    await w
+      .findAll<HTMLInputElement>('input[name="httpAuthPassword"]')[1]
+      .setValue("hunter2");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).toHaveBeenCalledWith({
+      socks5: 20170,
+      http: 20171,
+      socks5WithPac: 1080,
+      httpWithPac: 20172,
+      vmess: 12345,
+      api: { port: 23456, services: ["LoggerService", "StatsService"] },
+      httpAuth: {
+        enabled: true,
+        accounts: [
+          { username: "alice", password: "secret" },
+          { username: "bob", password: "hunter2" },
+        ],
+      },
+    });
+  });
+
+  test("edits and turns off saved HTTP accounts without losing the list", async () => {
+    api.getPorts.mockResolvedValue({
+      ...structuredClone(loaded),
+      httpAuth: {
+        enabled: true,
+        accounts: [
+          { username: "alice", password: "secret" },
+          { username: "bob", password: "hunter2" },
+        ],
+      },
+    });
+    const w = mountWithApp(PortsDialog);
+    await flushPromises();
+    expect(
+      w
+        .findAll<HTMLInputElement>('input[name="httpAuthUsername"]')
+        .map((input) => input.element.value),
+    ).toEqual(["alice", "bob"]);
+    await w
+      .findAll("button")
+      .find((b) => b.attributes("aria-label") === en.operations.delete)!
+      .trigger("click");
+    await flushPromises();
+    expect(
+      w.findAll<HTMLInputElement>('input[name="httpAuthUsername"]'),
+    ).toHaveLength(1);
+    const authSelect = w.findAllComponents({ name: "VSelect" })[1];
+    authSelect.vm.$emit("update:modelValue", false);
+    await flushPromises();
+    expect(w.find('input[name="httpAuthUsername"]').exists()).toBe(false);
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        httpAuth: {
+          enabled: false,
+          accounts: [{ username: "bob", password: "hunter2" }],
+        },
+      }),
+    );
+  });
+
+  test("refuses incomplete, colon or duplicate HTTP accounts before saving", async () => {
+    const w = mountWithApp(PortsDialog);
+    await flushPromises();
+    const authSelect = w.findAllComponents({ name: "VSelect" })[1];
+    authSelect.vm.$emit("update:modelValue", true);
+    await flushPromises();
+
+    await w.get('input[name="httpAuthUsername"]').setValue("alice");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).not.toHaveBeenCalled();
+    expect(noticeState.current?.text).toContain("Account 1");
+    closeAllNotices();
+
+    await w.get('input[name="httpAuthUsername"]').setValue("al:ice");
+    await w.get('input[name="httpAuthPassword"]').setValue("secret");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).not.toHaveBeenCalled();
+    expect(noticeState.current?.text).toBe(
+      en.customAddressPort.httpAuthUsernameColon,
+    );
+    closeAllNotices();
+
+    await w.get('input[name="httpAuthUsername"]').setValue("alice");
+    await w
+      .findAll("button")
+      .find((b) => b.text() === en.customAddressPort.httpAuthAdd)!
+      .trigger("click");
+    await flushPromises();
+    const usernames = w.findAll<HTMLInputElement>(
+      'input[name="httpAuthUsername"]',
+    );
+    await usernames[1].setValue("alice");
+    await w
+      .findAll<HTMLInputElement>('input[name="httpAuthPassword"]')[1]
+      .setValue("other");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).not.toHaveBeenCalled();
+    expect(noticeState.current?.text).toContain("alice");
+    closeAllNotices();
+
+    await usernames[1].setValue("bob");
+    await w.findAll("input[name='httpAuthPassword']")[1].setValue("hunter2");
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).toHaveBeenCalledOnce();
+  });
+
+  test("requires an account when HTTP proxy authentication is on", async () => {
+    const w = mountWithApp(PortsDialog);
+    await flushPromises();
+    const authSelect = w.findAllComponents({ name: "VSelect" })[1];
+    authSelect.vm.$emit("update:modelValue", true);
+    await flushPromises();
+    await w
+      .findAll("button")
+      .find((b) => b.attributes("aria-label") === en.operations.delete)!
+      .trigger("click");
+    await flushPromises();
+    expect(
+      w.findAll<HTMLInputElement>('input[name="httpAuthUsername"]'),
+    ).toHaveLength(0);
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(api.putPorts).not.toHaveBeenCalled();
+    expect(noticeState.current?.text).toBe(en.customAddressPort.httpAuthEmpty);
   });
 });

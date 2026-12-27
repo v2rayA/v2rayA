@@ -327,10 +327,23 @@ export default {
     portVmess: "Порт VMess (с правилами)",
     portVmessLink: "Ссылка на порт VMess",
     portApi: "Порт API (0 — случайный)",
+    portHttpAuth: "Аутентификация HTTP-прокси",
     apiServices: "Включённые службы API",
     noVmessLink:
       "Ссылки VMess пока нет. Сначала задайте порт VMess и сохраните настройки.",
     saveFailed: "Не удалось сохранить настройки адресов и портов: {message}",
+    httpAuthOff: "Выкл.",
+    httpAuthOn: "Вкл.",
+    httpAuthAccount: "Учётная запись {n}",
+    httpAuthUsername: "Имя пользователя",
+    httpAuthPassword: "Пароль",
+    httpAuthAdd: "Добавить учётную запись",
+    httpAuthEmpty:
+      "Добавьте хотя бы одну учётную запись или отключите аутентификацию HTTP-прокси",
+    httpAuthIncomplete:
+      "Для учётной записи {n} нужны имя пользователя и пароль",
+    httpAuthUsernameColon: "Имя пользователя не может содержать двоеточие",
+    httpAuthDuplicate: "Имя пользователя {username} указано несколько раз",
     messages: [
       "Адрес сервиса по умолчанию — 0.0.0.0:2017; его можно изменить переменной окружения <code>V2RAYA_ADDRESS</code> и аргументом командной строки <code>--address</code>.",
       "Если запустить контейнер Docker v2raya с сопоставлением портов вместо <code>--network host</code>, порты можно переназначить таким образом.",
@@ -810,6 +823,14 @@ export default {
     PORT_OCCUPIED: "Порт {port} уже используется.",
     INVALID_PORT: "Недопустимый порт: {port}.",
     PORT_DUPLICATE: "Порт {port} используется более одного раза.",
+    HTTP_AUTH_EMPTY:
+      "Аутентификация HTTP-прокси включена, но список учётных записей пуст.",
+    HTTP_AUTH_ACCOUNT_INVALID:
+      "Для учётной записи {index} аутентификации HTTP-прокси нужны имя пользователя и пароль.",
+    HTTP_AUTH_USERNAME_INVALID:
+      "Имя пользователя {username} в аутентификации HTTP-прокси не может содержать двоеточие.",
+    HTTP_AUTH_USERNAME_DUPLICATE:
+      "Имя пользователя {username} в аутентификации HTTP-прокси указано несколько раз.",
     LINK_EMPTY: "Ссылка на сервер пуста.",
     LINK_NO_SCHEME: "В ссылке на сервер отсутствует схема.",
     LINK_UNSUPPORTED_SCHEME: "Неподдерживаемая схема ссылки: {scheme}",

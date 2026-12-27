@@ -110,6 +110,18 @@ export interface SettingResponse {
   localGeositeVersion: string;
 }
 
+/** configure.HttpAccount */
+export interface HttpAuthAccount {
+  username: string;
+  password: string;
+}
+
+/** configure.HttpAuth */
+export interface HttpAuth {
+  enabled: boolean;
+  accounts: HttpAuthAccount[];
+}
+
 /** configure.Ports */
 export interface Ports {
   socks5: number;
@@ -119,6 +131,7 @@ export interface Ports {
   vmess: number;
   vmessLink?: string;
   api: { port: number; services: string[] };
+  httpAuth: HttpAuth;
 }
 
 /** configure.CustomInbound */

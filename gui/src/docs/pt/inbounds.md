@@ -15,7 +15,7 @@ Uma entrada é uma porta na qual o núcleo aceita conexões de aplicativos ou de
 | VMess com regras  | desativada | uma entrada VMess para outros dispositivos; a página mostra seu link de compartilhamento |
 | API               | aleatória  | a API do próprio núcleo, usada pelo v2rayA para estatísticas e para o balanceamento      |
 
-As entradas de proxy escutam em `127.0.0.1`. **Compartilhamento de portas** (Configurações → Proxy) faz com que escutem em todas as interfaces para que celulares e outras máquinas da rede local possam usá-las; a porta da API permanece no loopback. Em uma rede na qual você não confia, adicione uma entrada personalizada com nome de usuário e senha para os outros dispositivos e feche as portas SOCKS e HTTP integradas, que não exigem senha, ou bloqueie-as no firewall.
+As entradas de proxy escutam em `127.0.0.1`. **Compartilhamento de portas** (Configurações → Proxy) faz com que escutem em todas as interfaces para que celulares e outras máquinas da rede local possam usá-las; a porta da API permanece no loopback. **Autenticação do proxy HTTP** (Configurações → Endereços e portas) exige que as duas entradas HTTP aceitem apenas um usuário e senha da lista. Em uma rede na qual você não confia, ative-a, ou adicione uma entrada personalizada com nome de usuário e senha para os outros dispositivos e feche as portas SOCKS e HTTP integradas (o lado SOCKS não exige senha), ou bloqueie-as no firewall.
 
 ## Entradas personalizadas
 

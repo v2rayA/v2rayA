@@ -107,6 +107,7 @@ beforeEach(() => {
     socks5WithPac: 0,
     vmess: 0,
     api: { port: 0, services: [] },
+    httpAuth: { enabled: false, accounts: [] },
   });
   vi.mocked(putSetting).mockResolvedValue(undefined);
   vi.mocked(putSubscription).mockResolvedValue(response());

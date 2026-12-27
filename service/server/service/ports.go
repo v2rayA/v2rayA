@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/go-leo/slicex"
 	"github.com/v2rayA/v2rayA/common"
@@ -14,12 +15,46 @@ import (
 
 func GetPorts() configure.Ports {
 	p := configure.GetPortsNotNil()
+	if p.HttpAuth.Accounts == nil {
+		p.HttpAuth.Accounts = []configure.HttpAccount{}
+	}
 	return *p
+}
+
+// validateHttpAuth checks the account list the built-in HTTP inbounds would
+// require. A half-filled entry would turn into a credential nobody can use,
+// and HTTP Basic authentication splits at the first colon, so a username
+// containing one can never match.
+func validateHttpAuth(auth *configure.HttpAuth) error {
+	if !auth.Enabled {
+		return nil
+	}
+	if len(auth.Accounts) == 0 {
+		return common.Coded("HTTP_AUTH_EMPTY", fmt.Errorf("HTTP proxy authentication is enabled but the username and password list is empty"), nil)
+	}
+	seen := make(map[string]struct{}, len(auth.Accounts))
+	for i, account := range auth.Accounts {
+		index := i + 1
+		if account.Username == "" || account.Password == "" {
+			return common.Coded("HTTP_AUTH_ACCOUNT_INVALID", fmt.Errorf("HTTP proxy authentication account %d needs both a username and a password", index), map[string]interface{}{"index": index})
+		}
+		if strings.Contains(account.Username, ":") {
+			return common.Coded("HTTP_AUTH_USERNAME_INVALID", fmt.Errorf("HTTP proxy authentication username %q contains a colon", account.Username), map[string]interface{}{"username": account.Username})
+		}
+		if _, ok := seen[account.Username]; ok {
+			return common.Coded("HTTP_AUTH_USERNAME_DUPLICATE", fmt.Errorf("HTTP proxy authentication username %q is listed more than once", account.Username), map[string]interface{}{"username": account.Username})
+		}
+		seen[account.Username] = struct{}{}
+	}
+	return nil
 }
 
 func SetPorts(ports *configure.Ports) (err error) {
 	origin := GetPorts()
 	previous := origin
+	if err = validateHttpAuth(&ports.HttpAuth); err != nil {
+		return err
+	}
 	set := map[int]struct{}{}
 	for _, port := range []int{
 		ports.Socks5,
@@ -78,6 +113,12 @@ func SetPorts(ports *configure.Ports) (err error) {
 		}
 		// logger service is required
 		origin.Api.Services = slicex.Uniq(append(origin.Api.Services, "LoggerService"))
+	}
+	if !reflect.DeepEqual(ports.HttpAuth, origin.HttpAuth) {
+		origin.HttpAuth = configure.HttpAuth{
+			Enabled:  ports.HttpAuth.Enabled,
+			Accounts: append([]configure.HttpAccount{}, ports.HttpAuth.Accounts...),
+		}
 	}
 	if err = v2ray.PortOccupied(detectSyntax); err != nil {
 		return err

@@ -326,9 +326,21 @@ export default {
     portVmess: "Port of VMess(with Rule)",
     portVmessLink: "Link of VMess port",
     portApi: "Port of api (0 for random)",
+    portHttpAuth: "HTTP Proxy Authentication",
     apiServices: "Enabled api service",
     noVmessLink: "No VMess link yet. Set a VMess port and save first",
     saveFailed: "Failed to save address and port settings: {message}",
+    httpAuthOff: "Off",
+    httpAuthOn: "On",
+    httpAuthAccount: "Account {n}",
+    httpAuthUsername: "Username",
+    httpAuthPassword: "Password",
+    httpAuthAdd: "Add Account",
+    httpAuthEmpty:
+      "Add at least one account, or turn HTTP proxy authentication off",
+    httpAuthIncomplete: "Account {n} needs both a username and a password",
+    httpAuthUsernameColon: "A username cannot contain a colon",
+    httpAuthDuplicate: "Username {username} is used more than once",
     messages: [
       "Service address default as 0.0.0.0:2017 can be changed by setting environment variable <code>V2RAYA_ADDRESS</code> and command argument<code>--address</code>.",
       "If you start v2raya docker container with port mapping instead of <code>--network host</code>, you can remapping ports in this way.",
@@ -802,6 +814,14 @@ export default {
     PORT_OCCUPIED: "Port {port} is already in use.",
     INVALID_PORT: "Port {port} is invalid.",
     PORT_DUPLICATE: "Port {port} is used more than once.",
+    HTTP_AUTH_EMPTY:
+      "HTTP proxy authentication is on, but the account list is empty.",
+    HTTP_AUTH_ACCOUNT_INVALID:
+      "HTTP proxy authentication account {index} needs both a username and a password.",
+    HTTP_AUTH_USERNAME_INVALID:
+      "HTTP proxy authentication username {username} cannot contain a colon.",
+    HTTP_AUTH_USERNAME_DUPLICATE:
+      "HTTP proxy authentication username {username} is used more than once.",
     LINK_EMPTY: "Server link is empty.",
     LINK_NO_SCHEME: "Server link has no scheme.",
     LINK_UNSUPPORTED_SCHEME: "Unsupported link scheme: {scheme}",

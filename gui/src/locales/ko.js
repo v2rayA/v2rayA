@@ -324,9 +324,20 @@ export default {
     portVmess: "VMess 포트(규칙 포함)",
     portVmessLink: "VMess 포트 링크",
     portApi: "API 포트 (0이면 무작위)",
+    portHttpAuth: "HTTP 프록시 인증",
     apiServices: "활성화된 API 서비스",
     noVmessLink: "VMess 링크가 없습니다. VMess 포트를 설정하고 먼저 저장하세요",
     saveFailed: "주소 및 포트 설정 저장 실패: {message}",
+    httpAuthOff: "끄기",
+    httpAuthOn: "켜기",
+    httpAuthAccount: "계정 {n}",
+    httpAuthUsername: "사용자 이름",
+    httpAuthPassword: "비밀번호",
+    httpAuthAdd: "계정 추가",
+    httpAuthEmpty: "계정을 하나 이상 추가하거나 HTTP 프록시 인증을 끄세요",
+    httpAuthIncomplete: "계정 {n}에는 사용자 이름과 비밀번호가 모두 필요합니다",
+    httpAuthUsernameColon: "사용자 이름에는 콜론을 사용할 수 없습니다",
+    httpAuthDuplicate: "사용자 이름 {username}이(가) 두 번 이상 있습니다",
     messages: [
       "서비스 주소 기본값 0.0.0.0:2017은 환경 변수 <code>V2RAYA_ADDRESS</code>와 명령줄 인자 <code>--address</code>로 변경할 수 있습니다.",
       "<code>--network host</code> 대신 포트 매핑으로 v2raya Docker 컨테이너를 시작했다면 이 방식으로 포트를 다시 매핑할 수 있습니다.",
@@ -794,6 +805,14 @@ export default {
     PORT_OCCUPIED: "포트 {port} 사용 중.",
     INVALID_PORT: "포트 {port} 잘못됨.",
     PORT_DUPLICATE: "포트 {port} 중복 사용.",
+    HTTP_AUTH_EMPTY:
+      "HTTP 프록시 인증이 켜져 있지만 계정 목록이 비어 있습니다.",
+    HTTP_AUTH_ACCOUNT_INVALID:
+      "HTTP 프록시 인증 계정 {index}에는 사용자 이름과 비밀번호가 모두 필요합니다.",
+    HTTP_AUTH_USERNAME_INVALID:
+      "HTTP 프록시 인증 사용자 이름 {username}에는 콜론을 사용할 수 없습니다.",
+    HTTP_AUTH_USERNAME_DUPLICATE:
+      "HTTP 프록시 인증 사용자 이름 {username}이(가) 두 번 이상 있습니다.",
     LINK_EMPTY: "서버 링크 비어 있음.",
     LINK_NO_SCHEME: "서버 링크에 스킴 없음.",
     LINK_UNSUPPORTED_SCHEME: "지원되지 않는 링크 스킴: {scheme}",

@@ -330,11 +330,23 @@ export default {
     portVmess: "Porta do VMess (com regras)",
     portVmessLink: "Link da porta VMess",
     portApi: "Porta da API (0 para aleatória)",
+    portHttpAuth: "Autenticação do proxy HTTP",
     apiServices: "Serviços de API ativados",
     noVmessLink:
       "Ainda não há um link VMess. Defina uma porta VMess e salve primeiro.",
     saveFailed:
       "Falha ao salvar as configurações de endereço e porta: {message}",
+    httpAuthOff: "Desativada",
+    httpAuthOn: "Ativada",
+    httpAuthAccount: "Conta {n}",
+    httpAuthUsername: "Usuário",
+    httpAuthPassword: "Senha",
+    httpAuthAdd: "Adicionar conta",
+    httpAuthEmpty:
+      "Adicione pelo menos uma conta ou desative a autenticação do proxy HTTP",
+    httpAuthIncomplete: "A conta {n} precisa de usuário e senha",
+    httpAuthUsernameColon: "O nome de usuário não pode conter dois-pontos",
+    httpAuthDuplicate: "O usuário {username} aparece mais de uma vez",
     messages: [
       "O endereço padrão do serviço, 0.0.0.0:2017, pode ser alterado definindo a variável de ambiente <code>V2RAYA_ADDRESS</code> e o argumento de comando <code>--address</code>.",
       "Se você iniciar o contêiner Docker do v2rayA com mapeamento de portas em vez de <code>--network host</code>, poderá remapear as portas desta forma.",
@@ -814,6 +826,14 @@ export default {
     PORT_OCCUPIED: "A porta {port} já está em uso.",
     INVALID_PORT: "A porta {port} é inválida.",
     PORT_DUPLICATE: "A porta {port} é usada mais de uma vez.",
+    HTTP_AUTH_EMPTY:
+      "A autenticação do proxy HTTP está ativada, mas a lista de contas está vazia.",
+    HTTP_AUTH_ACCOUNT_INVALID:
+      "A conta {index} da autenticação do proxy HTTP precisa de usuário e senha.",
+    HTTP_AUTH_USERNAME_INVALID:
+      "O usuário {username} da autenticação do proxy HTTP não pode conter dois-pontos.",
+    HTTP_AUTH_USERNAME_DUPLICATE:
+      "O usuário {username} da autenticação do proxy HTTP aparece mais de uma vez.",
     LINK_EMPTY: "O link do servidor está vazio.",
     LINK_NO_SCHEME: "O link do servidor não tem esquema.",
     LINK_UNSUPPORTED_SCHEME: "Esquema de link não suportado: {scheme}",
