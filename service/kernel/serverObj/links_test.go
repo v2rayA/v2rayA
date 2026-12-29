@@ -625,9 +625,8 @@ func TestVlessXHTTPNegativeRangesDoNotReachConfig(t *testing.T) {
 	}
 }
 
-// a zero minimum is what the core accepts for xPaddingBytes (no padding), so
-// it must still reach the config.
-func TestVlessXHTTPZeroMinimumPaddingIsEmitted(t *testing.T) {
+// Xray treats an omitted range as the default but rejects a range starting at zero.
+func TestVlessXHTTPZeroMinimumPaddingIsOmitted(t *testing.T) {
 	link := "vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?encryption=none&type=xhttp&xhttpMode=packet-up&xPaddingBytesFrom=0&xPaddingBytesTo=100#node"
 	obj, err := NewFromLink("vless", link)
 	if err != nil {
@@ -641,8 +640,8 @@ func TestVlessXHTTPZeroMinimumPaddingIsEmitted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	if !strings.Contains(string(b), `"xPaddingBytes":"0-100"`) {
-		t.Errorf("generated config lacks the 0-100 padding range: %s", b)
+	if strings.Contains(string(b), `"xPaddingBytes"`) {
+		t.Errorf("generated config contains the invalid 0-100 padding range: %s", b)
 	}
 }
 

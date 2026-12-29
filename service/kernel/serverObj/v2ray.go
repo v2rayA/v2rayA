@@ -96,7 +96,8 @@ type V2Ray struct {
 	V                      string `json:"v"`
 	Protocol               string `json:"protocol"`
 
-	FinalMask *coreObj.FinalMask `json:"finalmask,omitempty"`
+	XHTTPExtra *coreObj.XHTTPExtra `json:"xhttpExtra,omitempty"`
+	FinalMask  *coreObj.FinalMask  `json:"finalmask,omitempty"`
 }
 
 // queryInt parses an integer query parameter; returns 0 if missing or invalid.
@@ -140,7 +141,7 @@ func parse3XuiXHTTPRange(value string) (from, to int, ok bool) {
 // uplinkHTTPMethod scalars. Each field is filled only when v2rayA's own
 // parameters (read first) left it unset, so a link carrying both styles
 // keeps the v2rayA values.
-func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
+func apply3XuiXHTTPParams(data *V2Ray, q url.Values) error {
 	if data.XHTTPMode == "auto" {
 		if mode := q.Get("mode"); mode != "" {
 			data.XHTTPMode = mode
@@ -153,7 +154,14 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 	}
 	extra := q.Get("extra")
 	if extra == "" {
-		return
+		return nil
+	}
+	var fields coreObj.XHTTPExtra
+	if err := json.Unmarshal([]byte(extra), &fields); err != nil {
+		return fmt.Errorf("%w: invalid XHTTP extra: %v", ErrInvalidParameter, err)
+	}
+	if fields != (coreObj.XHTTPExtra{}) {
+		data.XHTTPExtra = &fields
 	}
 	get := func(path string) string { return gjson.Get(extra, path).String() }
 	if data.ScMaxEachPostBytesFrom == 0 && data.ScMaxEachPostBytesTo == 0 {
@@ -221,9 +229,9 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 			data.XmuxHMaxReusableFrom, data.XmuxHMaxReusableTo = from, to
 		}
 	}
-	if data.XmuxHKeepAlive == 0 {
-		if v, _, ok := parse3XuiXHTTPRange(get("xmux.hKeepAlivePeriod")); ok && v > 0 {
-			data.XmuxHKeepAlive = int64(v)
+	if !q.Has("xmuxHKeepAlive") {
+		if v, err := strconv.ParseInt(get("xmux.hKeepAlivePeriod"), 10, 64); err == nil {
+			data.XmuxHKeepAlive = v
 		}
 	}
 	if data.XHTTPHeaders == "" {
@@ -240,6 +248,49 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 	if data.UplinkHTTPMethod == "" {
 		data.UplinkHTTPMethod = get("uplinkHTTPMethod")
 	}
+	return nil
+}
+
+func configureXHTTPDownload(stream *coreObj.StreamSettings, address string, port int) error {
+	xs := stream.XHTTPSettings
+	if xs.DownloadSettings == nil {
+		return nil
+	}
+	// Xray's download dialer needs a concrete XHTTP destination even when
+	// the link changes just the path. Don't mutate the stored share link.
+	d := *xs.DownloadSettings
+	if d.Network == "" {
+		d.Network = "xhttp"
+	}
+	if d.Network != "xhttp" && d.Network != "splithttp" || xs.Mode == "stream-one" {
+		return fmt.Errorf("%w: incompatible XHTTP download transport", ErrInvalidParameter)
+	}
+	if d.Address == "" {
+		d.Address = address
+	}
+	if d.Port == 0 && port > 0 && port <= 65535 {
+		d.Port = uint16(port)
+	}
+	if d.Address == "" || d.Port == 0 {
+		return fmt.Errorf("%w: missing XHTTP download destination", ErrInvalidParameter)
+	}
+	if d.Security == "" && d.TLSSettings == nil && d.RealitySettings == nil {
+		d.Security, d.TLSSettings, d.RealitySettings = stream.Security, stream.TLSSettings, stream.RealitySettings
+	}
+	if d.TLSSettings != nil && (d.Security != "tls" || len(d.TLSSettings.Certificates) != 0) {
+		return fmt.Errorf("%w: invalid XHTTP download TLS settings", ErrInvalidParameter)
+	}
+	if d.RealitySettings != nil && d.Security != "reality" {
+		return fmt.Errorf("%w: invalid XHTTP download REALITY settings", ErrInvalidParameter)
+	}
+	if x := d.XHTTPSettings; x != nil {
+		if x.DownloadSettings != nil || x.ScMaxBufferedPosts < 0 ||
+			x.ScMaxEachPostBytes != nil && min(x.ScMaxEachPostBytes.From, x.ScMaxEachPostBytes.To) <= 0 {
+			return fmt.Errorf("%w: invalid nested XHTTP download settings", ErrInvalidParameter)
+		}
+	}
+	xs.DownloadSettings = &d
+	return nil
 }
 
 func NewV2Ray(link string) (ServerObj, error) {
@@ -372,7 +423,9 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		data.XmuxHMaxReusableFrom = queryInt(u, "xmuxHMaxReusableFrom")
 		data.XmuxHMaxReusableTo = queryInt(u, "xmuxHMaxReusableTo")
 		data.XmuxHKeepAlive = int64(queryInt(u, "xmuxHKeepAlive"))
-		apply3XuiXHTTPParams(data, u.Query())
+		if err := apply3XuiXHTTPParams(data, u.Query()); err != nil {
+			return nil, err
+		}
 	}
 	data.MaxEarlyData = u.Query().Get("maxEarlyData")
 	data.EarlyDataHeaderName = u.Query().Get("earlyDataHeaderName")
@@ -772,7 +825,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			}
 			// Range configs. The core panics on a non-positive
 			// scMaxEachPostBytes, a negative scMaxBufferedPosts (channel
-			// size) and a negative xPaddingBytes (repeat count); emit those
+			// size) and rejects non-positive xPaddingBytes; emit those
 			// only when the core accepts them, and let its defaults apply
 			// otherwise. The bounds are checked on the int32 the core
 			// receives, since the model keeps 64-bit values and a link value
@@ -791,7 +844,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			if v.ScStreamUpServerFrom != 0 || v.ScStreamUpServerTo != 0 {
 				xs.ScStreamUpServerSecs = &coreObj.XHTTPRangeConfig{From: int32(v.ScStreamUpServerFrom), To: int32(v.ScStreamUpServerTo)}
 			}
-			if from, to := int32(v.XPaddingBytesFrom), int32(v.XPaddingBytesTo); (from != 0 || to != 0) && min(from, to) >= 0 {
+			if from, to := int32(v.XPaddingBytesFrom), int32(v.XPaddingBytesTo); min(from, to) > 0 {
 				xs.XPaddingBytes = &coreObj.XHTTPRangeConfig{From: from, To: to}
 			}
 			// Xmux
@@ -883,6 +936,12 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				Mldsa65Verify: v.Mldsa65Verify,
 			}
 		}
+		if xs := core.StreamSettings.XHTTPSettings; xs != nil && v.XHTTPExtra != nil {
+			xs.XHTTPExtra = *v.XHTTPExtra
+			if err := configureXHTTPDownload(core.StreamSettings, v.Add, port); err != nil {
+				return Configuration{}, err
+			}
+		}
 		// Flow
 		if v.Flow != "" {
 			vnext := core.Settings.Vnext.([]coreObj.Vnext)
@@ -942,6 +1001,10 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "path", v.Path)
 			setValue(&query, "host", v.Host)
 			setValue(&query, "xhttpMode", v.XHTTPMode)
+			if v.XHTTPExtra != nil {
+				extra, _ := json.Marshal(v.XHTTPExtra)
+				query.Set("extra", string(extra))
+			}
 			if v.XHTTPHeaders != "" {
 				setValue(&query, "xhttpHeaders", v.XHTTPHeaders)
 			}
