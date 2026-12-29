@@ -279,6 +279,7 @@ type RealitySettings struct {
 }
 type GrpcSettings struct {
 	ServiceName         string `json:"serviceName"`
+	Authority           string `json:"authority,omitempty"`
 	MultiMode           bool   `json:"multiMode,omitempty"`
 	IdleTimeout         int    `json:"idle_timeout,omitempty"`
 	HealthCheckTimeout  int    `json:"health_check_timeout,omitempty"`
