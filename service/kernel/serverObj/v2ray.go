@@ -1,6 +1,7 @@
 package serverObj
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -56,6 +57,8 @@ type V2Ray struct {
 	VerifyPeerCertByName   string `json:"verifyPeerCertByName,omitempty"`
 	Key                    string `json:"key,omitempty"`
 	QuicSecurity           string `json:"quicSecurity"`
+	KcpMtu                 int    `json:"kcpMtu,omitempty"`
+	KcpTti                 int    `json:"kcpTti,omitempty"`
 	XHTTPMode              string `json:"xhttpMode,omitempty"`
 	XHTTPHeaders           string `json:"xhttpHeaders,omitempty"` // JSON-encoded map[string]string
 	NoGRPCHeader           bool   `json:"noGRPCHeader,omitempty"`
@@ -332,8 +335,42 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	if data.TLS == "" {
 		data.TLS = "none"
 	}
-	if data.Net == "mkcp" || data.Net == "kcp" {
-		data.Path = u.Query().Get("seed")
+	if strings.EqualFold(data.Net, "mkcp") || strings.EqualFold(data.Net, "kcp") {
+		q, err := url.ParseQuery(u.RawQuery)
+		if err != nil {
+			return nil, fmt.Errorf("%w: malformed mKCP query", ErrInvalidParameter)
+		}
+		data.Path = q.Get("seed")
+		data.KcpMtu = queryInt(u, "mtu")
+		data.KcpTti = queryInt(u, "tti")
+		// Xray requires at least one packet to fit its default 2 MiB sending window.
+		if q.Has("mtu") && (data.KcpMtu < 21 || data.KcpMtu > 2<<20) {
+			return nil, fmt.Errorf("%w: invalid mKCP mtu", ErrInvalidParameter)
+		}
+		if q.Has("tti") && (data.KcpTti < 10 || data.KcpTti > 1000) {
+			return nil, fmt.Errorf("%w: invalid mKCP tti", ErrInvalidParameter)
+		}
+		if fm := q.Get("fm"); fm != "" {
+			var mask *coreObj.FinalMask
+			if err := json.Unmarshal([]byte(fm), &mask); err != nil || mask == nil {
+				return nil, fmt.Errorf("%w: invalid vless fm object", ErrInvalidParameter)
+			}
+			for _, layer := range mask.Udp {
+				// Limit imported layers to packet transforms. Other layers can
+				// load local files, run scripts or change the destination.
+				switch strings.ToLower(layer.Type) {
+				case "mkcp-legacy", "header-custom", "salamander", "sudoku":
+				default:
+					return nil, fmt.Errorf("%w: unsupported mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
+				}
+				if len(layer.Settings) > 0 && layer.Settings[0] != '{' {
+					return nil, fmt.Errorf("%w: invalid settings for mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
+				}
+			}
+			if len(mask.Udp) > 0 {
+				data.FinalMask = &coreObj.FinalMask{Udp: mask.Udp}
+			}
+		}
 	}
 	if data.Net == "quic" {
 		data.QuicSecurity = u.Query().Get("quicSecurity")
@@ -673,8 +710,8 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			core.StreamSettings.WsSettings = &wsSettings
 		case "mkcp", "kcp":
 			core.StreamSettings.KcpSettings = &coreObj.KcpSettings{
-				Mtu:              1350,
-				Tti:              50,
+				Mtu:              cmp.Or(v.KcpMtu, 1350),
+				Tti:              cmp.Or(v.KcpTti, 50),
 				UplinkCapacity:   12,
 				DownlinkCapacity: 100,
 				Congestion:       false,
@@ -904,6 +941,10 @@ func (v *V2Ray) ExportToURL() string {
 		var query = make(url.Values)
 		setValue(&query, "type", v.Net)
 		setValue(&query, "security", v.TLS)
+		if v.FinalMask != nil {
+			fm, _ := json.Marshal(v.FinalMask)
+			setValue(&query, "fm", string(fm))
+		}
 		switch strings.ToLower(v.Net) {
 		case "websocket", "ws", "http", "h2":
 			setValue(&query, "path", v.Path)
@@ -917,11 +958,9 @@ func (v *V2Ray) ExportToURL() string {
 		case "mkcp", "kcp":
 			setValue(&query, "headerType", v.Type)
 			setValue(&query, "seed", v.Path)
+			setIntQuery(&query, "mtu", v.KcpMtu)
+			setIntQuery(&query, "tti", v.KcpTti)
 		case "tcp", "raw":
-			if v.FinalMask != nil {
-				fm, _ := json.Marshal(v.FinalMask)
-				setValue(&query, "fm", string(fm))
-			}
 			setValue(&query, "headerType", v.Type)
 			setValue(&query, "host", v.Host)
 			setValue(&query, "path", v.Path)
