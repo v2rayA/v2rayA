@@ -282,7 +282,7 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		Port:                 u.Port(),
 		ID:                   u.User.Username(),
 		Aid:                  u.Query().Get("aid"),
-		Net:                  u.Query().Get("type"),
+		Net:                  strings.ToLower(u.Query().Get("type")),
 		Type:                 u.Query().Get("headerType"),
 		Host:                 u.Query().Get("host"),
 		SNI:                  u.Query().Get("sni"),
@@ -305,6 +305,10 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	}
 	if data.Net == "" {
 		data.Net = "tcp"
+	} else if data.Net == "websocket" {
+		data.Net = "ws"
+	} else if data.Net == "splithttp" {
+		data.Net = "xhttp"
 	}
 	if fm := u.Query().Get("fm"); fm != "" && (strings.EqualFold(data.Net, "tcp") || strings.EqualFold(data.Net, "raw")) {
 		var mask *coreObj.FinalMask
@@ -730,6 +734,8 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				}
 				core.StreamSettings.TCPSettings = &tcpSetting
 			}
+		case "httpupgrade":
+			core.StreamSettings.HTTPUpgrade = &coreObj.HTTPUpgrade{Host: v.Host, Path: v.Path}
 		case "h2", "http":
 			if v.Host != "" {
 				core.StreamSettings.HTTPSettings = &coreObj.HttpSettings{
@@ -905,7 +911,7 @@ func (v *V2Ray) ExportToURL() string {
 		setValue(&query, "type", v.Net)
 		setValue(&query, "security", v.TLS)
 		switch strings.ToLower(v.Net) {
-		case "websocket", "ws", "http", "h2":
+		case "websocket", "ws", "http", "h2", "httpupgrade":
 			setValue(&query, "path", v.Path)
 			setValue(&query, "host", v.Host)
 			if v.MaxEarlyData != "" {
