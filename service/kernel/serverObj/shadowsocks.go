@@ -453,27 +453,22 @@ type Sip003Opts struct {
 
 func ParseSip003Opts(opts string) Sip003Opts {
 	var sip003Opts Sip003Opts
-	fields := strings.Split(opts, ";")
-	for i := range fields {
-		a := strings.Split(fields[i], "=")
-		if len(a) == 1 {
-			// to avoid panic
-			a = append(a, "")
-		}
-		switch a[0] {
+	for _, field := range strings.Split(opts, ";") {
+		key, value, _ := strings.Cut(field, "=")
+		switch key {
 		case "tls":
 			sip003Opts.Tls = "tls"
 		case "obfs", "mode":
-			sip003Opts.Obfs = a[1]
+			sip003Opts.Obfs = value
 		case "obfs-path", "obfs-uri", "path":
-			if !strings.HasPrefix(a[1], "/") {
-				a[1] = "/" + a[1]
+			if !strings.HasPrefix(value, "/") {
+				value = "/" + value
 			}
-			sip003Opts.Path = a[1]
+			sip003Opts.Path = strings.ReplaceAll(value, `\=`, "=")
 		case "obfs-host", "host":
-			sip003Opts.Host = a[1]
+			sip003Opts.Host = value
 		case "impl":
-			sip003Opts.Impl = a[1]
+			sip003Opts.Impl = value
 		}
 	}
 	return sip003Opts
@@ -520,7 +515,7 @@ func (s *Sip003) String() string {
 			list = append(list, "host="+s.Opts.Host)
 		}
 		if s.Opts.Path != "" {
-			list = append(list, "path="+s.Opts.Path)
+			list = append(list, "path="+strings.ReplaceAll(s.Opts.Path, "=", `\=`))
 		}
 		if s.Opts.Impl != "" {
 			list = append(list, "impl="+s.Opts.Impl)

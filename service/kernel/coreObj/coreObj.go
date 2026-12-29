@@ -232,10 +232,8 @@ type Headers struct {
 	Host string `json:"Host"`
 }
 type WsSettings struct {
-	Path                string  `json:"path"`
-	Headers             Headers `json:"headers"`
-	MaxEarlyData        int     `json:"maxEarlyData,omitempty"`
-	EarlyDataHeaderName string  `json:"earlyDataHeaderName,omitempty"`
+	Path    string  `json:"path"`
+	Headers Headers `json:"headers"`
 }
 type StreamSettings struct {
 	Network          string            `json:"network,omitempty"`

@@ -655,22 +655,16 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			}
 			core.StreamSettings.GrpcSettings = &grpcSettings
 		case "ws":
-			wsSettings := coreObj.WsSettings{
-				Path: v.Path,
+			path, err := v.webSocketPath()
+			if err != nil {
+				return Configuration{}, err
+			}
+			core.StreamSettings.WsSettings = &coreObj.WsSettings{
+				Path: path,
 				Headers: coreObj.Headers{
 					Host: v.Host,
 				},
 			}
-			// 解析 WebSocket Early Data
-			if v.MaxEarlyData != "" {
-				if med, err := strconv.Atoi(v.MaxEarlyData); err == nil && med > 0 {
-					wsSettings.MaxEarlyData = med
-					if v.EarlyDataHeaderName != "" {
-						wsSettings.EarlyDataHeaderName = v.EarlyDataHeaderName
-					}
-				}
-			}
-			core.StreamSettings.WsSettings = &wsSettings
 		case "mkcp", "kcp":
 			core.StreamSettings.KcpSettings = &coreObj.KcpSettings{
 				Mtu:              1350,
@@ -895,6 +889,38 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		PluginChain:  "",
 		UDPSupport:   true,
 	}, nil
+}
+
+// Xray reads early data only from the path and always uses Sec-WebSocket-Protocol.
+// Keep a path's existing ed since that was already effective before conversion.
+func (v *V2Ray) webSocketPath() (string, error) {
+	if v.MaxEarlyData == "" && v.EarlyDataHeaderName == "" {
+		return v.Path, nil
+	}
+	u, err := url.Parse(v.Path)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid WebSocket path", ErrInvalidParameter)
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid WebSocket path query", ErrInvalidParameter)
+	}
+	if v.EarlyDataHeaderName != "" && !strings.EqualFold(v.EarlyDataHeaderName, "Sec-WebSocket-Protocol") {
+		return "", fmt.Errorf("%w: WebSocket early data requires Sec-WebSocket-Protocol", ErrInvalidParameter)
+	}
+	if q.Get("ed") != "" || v.MaxEarlyData == "" {
+		return v.Path, nil
+	}
+	limit, err := strconv.ParseUint(v.MaxEarlyData, 10, 32)
+	if err != nil {
+		return "", fmt.Errorf("%w: invalid WebSocket maxEarlyData", ErrInvalidParameter)
+	}
+	if limit == 0 {
+		return v.Path, nil
+	}
+	q.Set("ed", strconv.FormatUint(limit, 10))
+	u.RawQuery = q.Encode()
+	return u.String(), nil
 }
 
 func (v *V2Ray) ExportToURL() string {
