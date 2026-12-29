@@ -474,7 +474,7 @@ type XHTTPSettings struct {
 // WireGuard 出站配置
 type WireGuardSettings struct {
 	SecretKey  string          `json:"secretKey"`
-	Address    []string        `json:"address"`
+	Address    []string        `json:"address,omitempty"`
 	Workers    int             `json:"workers,omitempty"`
 	Mtu        int             `json:"mtu,omitempty"`
 	Reserved   []int           `json:"reserved,omitempty"`
