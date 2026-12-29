@@ -192,6 +192,7 @@ func (t *Trojan) ExportToURL() string {
 	setValue(&query, "pinnedPeerCertSha256", t.PinnedPeerCertSha256)
 	setValue(&query, "verifyPeerCertByName", t.VerifyPeerCertByName)
 	setValue(&query, "sni", t.Sni)
+	setValue(&query, "alpn", t.Alpn)
 
 	if t.Protocol == "trojan-go" {
 		u.Scheme = "trojan-go"

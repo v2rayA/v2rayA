@@ -934,6 +934,7 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "healthCheckTimeout", v.HealthCheckTimeout)
 			setValue(&query, "permitWithoutStream", v.PermitWithoutStream)
 			setValue(&query, "initialWindowsSize", v.InitialWindowsSize)
+			setValue(&query, "host", v.Host)
 		case "quic":
 			setValue(&query, "headerType", v.Type)
 			setValue(&query, "key", v.Key)
@@ -984,8 +985,8 @@ func (v *V2Ray) ExportToURL() string {
 				setValue(&query, "xmuxHKeepAlive", strconv.FormatInt(v.XmuxHKeepAlive, 10))
 			}
 		}
+		setValue(&query, "flow", v.Flow)
 		if v.TLS != "none" {
-			setValue(&query, "flow", v.Flow)
 			setValue(&query, "sni", v.SNI)
 			setValue(&query, "alpn", v.Alpn)
 			setValue(&query, "pinnedPeerCertSha256", v.PinnedPeerCertSha256)
@@ -994,7 +995,7 @@ func (v *V2Ray) ExportToURL() string {
 			if strings.EqualFold(v.TLS, "tls") {
 				setValue(&query, "ech", v.ECHConfigList)
 			}
-			if v.TLS == "reality" {
+			if strings.EqualFold(v.TLS, "reality") {
 				setValue(&query, "pbk", v.PublicKey)
 				setValue(&query, "sid", v.ShortId)
 				setValue(&query, "spx", v.SpiderX)

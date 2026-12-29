@@ -115,7 +115,7 @@ func (h *HTTP) Configuration(info PriorInfo) (c Configuration, err error) {
 
 func (h *HTTP) ExportToURL() string {
 	var user *url.Userinfo
-	if h.Username != "" && h.Password != "" {
+	if h.Username != "" {
 		user = url.UserPassword(h.Username, h.Password)
 	}
 	u := &url.URL{
