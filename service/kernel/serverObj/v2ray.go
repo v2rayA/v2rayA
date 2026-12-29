@@ -268,6 +268,75 @@ func rawQueryValue(rawQuery, key string) string {
 	return ""
 }
 
+// URL.Query silently drops malformed parameters. A bad certificate pin
+// or verification name must not disappear during import.
+func (v *V2Ray) applyVlessTLSAliases(u *url.URL) error {
+	q := u.Query()
+	fields := url.Values{"fp": q["fp"], "fingerprint": q["fingerprint"]}
+	for pair := range strings.SplitSeq(u.RawQuery, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		key, _ = url.QueryUnescape(key)
+		decode := url.QueryUnescape
+		switch key {
+		case "pcs", "pinnedPeerCertSha256":
+			decode = url.PathUnescape // A base64 pin can contain literal '+'.
+		case "vcn", "verifyPeerCertByName":
+		default:
+			continue
+		}
+		decoded, err := decode(value)
+		if err != nil || strings.Contains(value, ";") {
+			return fmt.Errorf("%w: invalid encoding for %s", ErrInvalidParameter, key)
+		}
+		fields.Add(key, decoded)
+	}
+	return v.applyTLSAliases(fields)
+}
+
+// XTLS links and v2rayN's VMess JSON use short names. Keep the existing
+// v2rayA fields for storage and export, and reject conflicting spellings.
+func (v *V2Ray) applyTLSAliases(q url.Values) error {
+	for _, field := range []struct {
+		short, long string
+		dst         *string
+	}{
+		{"fp", "fingerprint", &v.Fingerprint},
+		{"pcs", "pinnedPeerCertSha256", &v.PinnedPeerCertSha256},
+		{"vcn", "verifyPeerCertByName", &v.VerifyPeerCertByName},
+	} {
+		values := append([]string{*field.dst}, q[field.short]...)
+		var result string
+		for _, value := range append(values, q[field.long]...) {
+			if value == "" {
+				continue
+			}
+			switch field.short {
+			case "pcs":
+				pins, err := coreObj.PinnedPeerCertSha256Hex(value)
+				if err != nil || pins == "" {
+					return fmt.Errorf("%w: invalid peer certificate pin (pcs)", ErrInvalidParameter)
+				}
+				value = pins
+			case "vcn":
+				names := strings.Split(value, ",")
+				for i, name := range names {
+					names[i] = strings.TrimSpace(name)
+					if names[i] == "" || strings.ContainsAny(names[i], " /\t\r\n\x00") {
+						return fmt.Errorf("%w: invalid certificate verification name (vcn)", ErrInvalidParameter)
+					}
+				}
+				value = strings.Join(names, ",")
+			}
+			if result != "" && result != value {
+				return fmt.Errorf("%w: conflicting values for %s (%s)", ErrInvalidParameter, field.long, field.short)
+			}
+			result = value
+		}
+		*field.dst = result
+	}
+	return nil
+}
+
 func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	u, err := url.Parse(vless)
 	if err != nil {
@@ -288,7 +357,6 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		SNI:                  u.Query().Get("sni"),
 		Path:                 u.Query().Get("path"),
 		TLS:                  u.Query().Get("security"),
-		Fingerprint:          u.Query().Get("fp"),
 		PublicKey:            u.Query().Get("pbk"),
 		ShortId:              u.Query().Get("sid"),
 		SpiderX:              u.Query().Get("spx"),
@@ -297,11 +365,12 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		Flow:                  u.Query().Get("flow"),
 		Alpn:                 u.Query().Get("alpn"),
 		ECHConfigList:        rawQueryValue(u.RawQuery, "ech"),
-		PinnedPeerCertSha256: u.Query().Get("pinnedPeerCertSha256"),
-		VerifyPeerCertByName: u.Query().Get("verifyPeerCertByName"),
 		Key:                  u.Query().Get("key"),
 		V:                    vless,
 		Protocol:             "vless",
+	}
+	if err := data.applyVlessTLSAliases(u); err != nil {
+		return nil, err
 	}
 	if data.Net == "" {
 		data.Net = "tcp"
@@ -468,10 +537,19 @@ func ParseVmessURL(vmess string) (data *V2Ray, err error) {
 				raw = string(b)
 			}
 		}
-		err = jsoniter.Unmarshal([]byte(raw), &info)
+		payload := struct {
+			*V2Ray
+			FP  string `json:"fp"`
+			PCS string `json:"pcs"`
+			VCN string `json:"vcn"`
+		}{V2Ray: &info}
+		err = jsoniter.Unmarshal([]byte(raw), &payload)
 		if err != nil {
 			err = fmt.Errorf("%w: vmess link payload is not a JSON object; expected vmess://BASE64(JSON)", ErrInvalidParameter)
 			return
+		}
+		if err := info.applyTLSAliases(url.Values{"fp": {payload.FP}, "pcs": {payload.PCS}, "vcn": {payload.VCN}}); err != nil {
+			return nil, err
 		}
 	}
 	// correct the wrong vmess as much as possible
