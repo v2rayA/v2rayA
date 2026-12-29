@@ -52,6 +52,7 @@ type V2Ray struct {
 	Flow                    string `json:"flow,omitempty"`
 	Alpn                   string `json:"alpn,omitempty"`
 	ECHConfigList          string `json:"echConfigList,omitempty"`
+	UseSystemCA            bool   `json:"useSystemCA,omitempty"`
 	PinnedPeerCertSha256   string `json:"pinnedPeerCertSha256,omitempty"`
 	VerifyPeerCertByName   string `json:"verifyPeerCertByName,omitempty"`
 	Key                    string `json:"key,omitempty"`
@@ -381,7 +382,39 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	data.HealthCheckTimeout = u.Query().Get("healthCheckTimeout")
 	data.PermitWithoutStream = u.Query().Get("permitWithoutStream")
 	data.InitialWindowsSize = u.Query().Get("initialWindowsSize")
+
+	// URL.Query drops malformed values, which can hide a second useSystemCA.
+	var systemCA, security []string
+	for pair := range strings.SplitSeq(u.RawQuery, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		key, _ = url.QueryUnescape(key)
+		switch key {
+		case "useSystemCA":
+			value, _ = url.QueryUnescape(value)
+			systemCA = append(systemCA, value)
+		case "security":
+			value, _ = url.QueryUnescape(value)
+			security = append(security, value)
+		}
+	}
+	if err := validateSystemCA(systemCA, security); err != nil {
+		return nil, err
+	}
+	data.UseSystemCA = len(systemCA) == 1 && systemCA[0] == "true"
 	return data, nil
+}
+
+func validateSystemCA(values, security []string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	if len(values) != 1 || values[0] != "true" && values[0] != "false" {
+		return fmt.Errorf("%w: expected one boolean useSystemCA value", ErrInvalidParameter)
+	}
+	if values[0] == "true" && (len(security) != 1 || strings.ToLower(security[0]) != "tls") {
+		return fmt.Errorf("%w: useSystemCA requires TLS", ErrInvalidParameter)
+	}
+	return nil
 }
 
 func ParseVmessURL(vmess string) (data *V2Ray, err error) {
@@ -457,6 +490,20 @@ func ParseVmessURL(vmess string) (data *V2Ray, err error) {
 		// fuzzily handle legacy allowInsecure (ignore for backward compatibility)
 		if allowInsecure := gjson.Get(raw, "allowInsecure"); allowInsecure.Exists() {
 			// allowInsecure is deprecated, silently ignore
+		}
+		// Check the original JSON before map normalization merges duplicate keys.
+		var systemCA, security []string
+		gjson.Parse(raw).ForEach(func(key, value gjson.Result) bool {
+			switch {
+			case strings.EqualFold(key.Str, "useSystemCA"):
+				systemCA = append(systemCA, value.Raw)
+			case strings.EqualFold(key.Str, "tls"):
+				security = append(security, value.Str)
+			}
+			return true
+		})
+		if err := validateSystemCA(systemCA, security); err != nil {
+			return nil, err
 		}
 		// Older v2rayA releases exported a few fields with the wrong JSON type
 		// (xhttpHeaders as array, multiMode/permitWithoutStream as boolean).
@@ -831,6 +878,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				PinnedPeerCertSha256: pins,
 				VerifyPeerCertByName: v.VerifyPeerCertByName,
 				ECHConfigList:        v.ECHConfigList,
+				UseSystemCA:          v.UseSystemCA,
 			}
 			// SNI
 			if v.SNI != "" {
@@ -993,6 +1041,9 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "fp", v.Fingerprint)
 			if strings.EqualFold(v.TLS, "tls") {
 				setValue(&query, "ech", v.ECHConfigList)
+				if v.UseSystemCA {
+					setValue(&query, "useSystemCA", "true")
+				}
 			}
 			if v.TLS == "reality" {
 				setValue(&query, "pbk", v.PublicKey)

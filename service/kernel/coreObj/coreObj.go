@@ -223,6 +223,7 @@ type TLSSettings struct {
 	Certificates         []Certificate `json:"certificates,omitempty"`
 	Fingerprint          string        `json:"fingerprint,omitempty"`
 	ECHConfigList        string        `json:"echConfigList,omitempty"`
+	UseSystemCA          bool          `json:"useSystemCA,omitempty"`
 }
 type Certificate struct {
 	CertificateFile string `json:"certificateFile"`
