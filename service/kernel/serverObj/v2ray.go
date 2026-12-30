@@ -298,8 +298,8 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 		Flow:                  u.Query().Get("flow"),
 		Alpn:                 u.Query().Get("alpn"),
 		ECHConfigList:        rawQueryValue(u.RawQuery, "ech"),
-		PinnedPeerCertSha256: u.Query().Get("pinnedPeerCertSha256"),
-		VerifyPeerCertByName: u.Query().Get("verifyPeerCertByName"),
+		PinnedPeerCertSha256: firstNonEmpty(rawQueryValue(u.RawQuery, "pcs"), u.Query().Get("pinnedPeerCertSha256")),
+		VerifyPeerCertByName: firstNonEmpty(u.Query().Get("vcn"), u.Query().Get("verifyPeerCertByName")),
 		Key:                  u.Query().Get("key"),
 		V:                    vless,
 		Protocol:             "vless",
@@ -483,6 +483,9 @@ func ParseVmessURL(vmess string) (data *V2Ray, err error) {
 			err = fmt.Errorf("%w: vmess link payload is not a JSON object; expected vmess://BASE64(JSON)", ErrInvalidParameter)
 			return
 		}
+		info.Fingerprint = firstNonEmpty(gjson.Get(raw, "fp").String(), info.Fingerprint)
+		info.PinnedPeerCertSha256 = firstNonEmpty(gjson.Get(raw, "pcs").String(), info.PinnedPeerCertSha256)
+		info.VerifyPeerCertByName = firstNonEmpty(gjson.Get(raw, "vcn").String(), info.VerifyPeerCertByName)
 	}
 	// correct the wrong vmess as much as possible
 	if strings.HasPrefix(info.Host, "/") && info.Path == "" {
