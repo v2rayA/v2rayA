@@ -37,7 +37,7 @@ The routing rules name groups as outbounds: `proxy` by default, and any other gr
 
 ### Include all catalog nodes
 
-Enable **Include all catalog nodes** in the group settings to include every node from every saved subscription and all standalone entries. Imports, updates and deletions change its members automatically. Manual member edits are rejected while enabled. Turn it off to keep the current members and edit them manually. An empty automatic group blocks traffic; it never falls back to a direct connection.
+Enable **Include all catalog nodes** in the group settings to include every node from every saved subscription and all standalone entries. Imports, updates and deletions change its members automatically. Nodes the core cannot use are skipped. Manual member edits are rejected while enabled. Turn it off to keep the current members and edit them manually. An empty automatic group blocks traffic; it never falls back to a direct connection.
 
 ## Start the core
 

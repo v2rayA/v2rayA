@@ -37,7 +37,7 @@ As regras de roteamento usam os nomes dos grupos como saídas: `proxy` por padr�
 
 ### Incluir todos os nós do catálogo
 
-Ative **Incluir todos os nós do catálogo** nas configurações do grupo para incluir os nós de todas as assinaturas salvas e todas as entradas avulsas. Importações, atualizações e exclusões alteram os membros automaticamente. Alterações manuais dos membros são rejeitadas enquanto a opção estiver ativa. Desative-a para manter os membros atuais e editá-los manualmente. Um grupo automático vazio bloqueia o tráfego; nunca usa uma conexão direta como alternativa.
+Ative **Incluir todos os nós do catálogo** nas configurações do grupo para incluir os nós de todas as assinaturas salvas e todas as entradas avulsas. Importações, atualizações e exclusões alteram os membros automaticamente. Os nós que o núcleo não consegue usar são ignorados. Alterações manuais dos membros são rejeitadas enquanto a opção estiver ativa. Desative-a para manter os membros atuais e editá-los manualmente. Um grupo automático vazio bloqueia o tráfego; nunca usa uma conexão direta como alternativa.
 
 ## Iniciar o núcleo
 

@@ -3,6 +3,7 @@ package v2ray
 import (
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -219,6 +220,15 @@ func resolveEffectiveBackend(obj serverObj.ServerObj, setting *configure.Setting
 	return ""
 }
 
+// blockedNode stands in for a node of an automatic group that cannot be configured.
+func blockedNode(tag string, err error) serverObj.Configuration {
+	log.Warn("node %v is skipped: %v", tag, err)
+	return serverObj.Configuration{
+		CoreOutbound: coreObj.OutboundObject{Tag: tag, Protocol: "blackhole"},
+		UDPSupport:   true,
+	}
+}
+
 func (t *Template) resolveOutbounds(
 	serverData *ServerData,
 ) (supportUDP map[string]bool, outboundTags []string, err error) {
@@ -239,7 +249,16 @@ func (t *Template) resolveOutbounds(
 	var extraOutbounds []coreObj.OutboundObject
 	var outbounds []_outbound
 	setting := configure.GetSettingNotNil()
+	groups := map[string]configure.OutboundSetting{}
+	for _, name := range configure.GetOutbounds() {
+		groups[name] = configure.GetOutboundSetting(name)
+	}
 	for obj, sInfos := range serverData.ServerObj2ServerInfos() {
+		// A broken node that nobody picked must not stop the core.
+		optional := !slices.ContainsFunc(sInfos, func(s *serverInfo) bool {
+			group := groups[s.OutboundName]
+			return !group.AutoAdd || group.Selected == obj.ExportToURL()
+		})
 		var (
 			usedByBalancer bool
 		)
@@ -271,9 +290,13 @@ func (t *Template) resolveOutbounds(
 					PluginPort:  sInfo.PluginPort,
 					Backend:     resolveEffectiveBackend(obj, setting),
 				})
-				if err != nil {
+				if err != nil && !optional {
 					return nil, nil, err
 				}
+				if err != nil {
+					c = blockedNode(outboundTag, err)
+				}
+				c.CoreOutbound.Optional = optional
 				// Store server info for this outbound
 				t.serverInfoMap[outboundTag] = sInfo
 				extraOutbounds = append(extraOutbounds, c.ExtraOutbounds...)
@@ -296,9 +319,13 @@ func (t *Template) resolveOutbounds(
 				PluginPort:  0,
 				Backend:     resolveEffectiveBackend(obj, setting),
 			})
-			if err != nil {
+			if err != nil && !optional {
 				return nil, nil, err
 			}
+			if err != nil {
+				c = blockedNode(outboundTag, err)
+			}
+			c.CoreOutbound.Optional = optional
 			t.serverInfoMap[outboundTag] = balancers[0].serverInfo
 			extraOutbounds = append(extraOutbounds, c.ExtraOutbounds...)
 			for _, v := range balancers {
@@ -340,7 +367,7 @@ func (t *Template) resolveOutbounds(
 	}
 	// An empty catalog must not make an automatic group fall through to direct.
 	for _, name := range configure.GetOutbounds() {
-		if configure.GetOutboundSetting(name).AutoAdd && len(serverData.OutboundName2ServerObjs[name]) == 0 {
+		if groups[name].AutoAdd && len(serverData.OutboundName2ServerObjs[name]) == 0 {
 			blocked := coreObj.OutboundObject{Tag: name, Protocol: "blackhole"}
 			if name == configure.DefaultOutboundName {
 				t.Outbounds = append([]coreObj.OutboundObject{blocked}, t.Outbounds...)

@@ -145,10 +145,12 @@ func stripCustom(raw []byte) ([]byte, *customConfig, error) {
 		var outbounds []json.RawMessage
 		if err := json.Unmarshal(outboundsRaw, &outbounds); err == nil {
 			var remaining []json.RawMessage
+			blocked := false
 			for _, ob := range outbounds {
 				var probe struct {
 					Protocol string `json:"protocol"`
 					Tag      string `json:"tag"`
+					Optional bool   `json:"optional"`
 				}
 				if err := json.Unmarshal(ob, &probe); err != nil {
 					remaining = append(remaining, ob)
@@ -158,6 +160,13 @@ func stripCustom(raw []byte) ([]byte, *customConfig, error) {
 					return raw, nil, errors.New("protocol ", probe.Protocol, " is an inbound, not valid as outbound (tag ", probe.Tag, ")")
 				}
 				if !customProtocols[probe.Protocol] {
+					if probe.Optional {
+						if err := checkOutbound(ob); err != nil {
+							errors.LogWarningInner(context.Background(), err, "v2raya-core: outbound ", probe.Tag, " is skipped")
+							ob, _ = json.Marshal(map[string]string{"tag": probe.Tag, "protocol": "blackhole"})
+							blocked = true
+						}
+					}
 					remaining = append(remaining, ob)
 					continue
 				}
@@ -167,7 +176,7 @@ func stripCustom(raw []byte) ([]byte, *customConfig, error) {
 				}
 				custom.outbounds = append(custom.outbounds, c)
 			}
-			if len(custom.outbounds) > 0 {
+			if len(custom.outbounds) > 0 || blocked {
 				newOutbounds, err := json.Marshal(remaining)
 				if err != nil {
 					return raw, nil, err
@@ -265,6 +274,20 @@ func buildCustomInbounds(customs []customInboundJSON) ([]*xray_core.InboundHandl
 		})
 	}
 	return result, nil
+}
+
+// checkOutbound reports whether xray can build the outbound on its own.
+func checkOutbound(ob json.RawMessage) error {
+	raw, err := json.Marshal(map[string][]json.RawMessage{"outbounds": {ob}})
+	if err != nil {
+		return err
+	}
+	c, err := conf_serial.DecodeJSONConfig(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	_, err = c.Build()
+	return err
 }
 
 // appendCustom adds the stripped descriptors to a built core config.
