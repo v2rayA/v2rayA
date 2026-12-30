@@ -89,6 +89,7 @@ type V2Ray struct {
 	MaxEarlyData           string `json:"maxEarlyData,omitempty"`        // WebSocket Early Data 最大字节数
 	EarlyDataHeaderName    string `json:"earlyDataHeaderName,omitempty"` // WebSocket Early Data 头部名称
 	MultiMode              string `json:"multiMode,omitempty"`           // gRPC MultiMode
+	Authority              string `json:"authority,omitempty"`
 	IdleTimeout            string `json:"idleTimeout,omitempty"`         // gRPC IdleTimeout (秒)
 	HealthCheckTimeout     string `json:"healthCheckTimeout,omitempty"`  // gRPC HealthCheckTimeout (秒)
 	PermitWithoutStream    string `json:"permitWithoutStream,omitempty"` // gRPC PermitWithoutStream
@@ -320,8 +321,14 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 			data.FinalMask = &coreObj.FinalMask{Tcp: mask.Tcp}
 		}
 	}
-	if data.Net == "grpc" {
-		data.Path = u.Query().Get("serviceName")
+	if strings.EqualFold(data.Net, "grpc") {
+		q := u.Query()
+		data.Path = q.Get("serviceName")
+		data.Authority = q.Get("authority")
+		data.MultiMode = q.Get("multiMode")
+		if data.MultiMode == "" && q.Get("mode") == "multi" {
+			data.MultiMode = "true"
+		}
 	}
 	if data.Type == "" {
 		data.Type = "none"
@@ -376,7 +383,6 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	}
 	data.MaxEarlyData = u.Query().Get("maxEarlyData")
 	data.EarlyDataHeaderName = u.Query().Get("earlyDataHeaderName")
-	data.MultiMode = u.Query().Get("multiMode")
 	data.IdleTimeout = u.Query().Get("idleTimeout")
 	data.HealthCheckTimeout = u.Query().Get("healthCheckTimeout")
 	data.PermitWithoutStream = u.Query().Get("permitWithoutStream")
@@ -617,11 +623,14 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		//TODO: QUIC
 		switch strings.ToLower(v.Net) {
 		case "grpc":
-			if v.Path == "" {
-				v.Path = "GunService"
-			}
 			grpcSettings := coreObj.GrpcSettings{
 				ServiceName: v.Path,
+				Authority:   v.Authority,
+			}
+			// Keep the legacy VMess default. An empty VLESS service name
+			// selects a different RPC method from an explicit GunService.
+			if v.Protocol == "vmess" && v.Path == "" {
+				grpcSettings.ServiceName = "GunService"
 			}
 			// 解析 gRPC MultiMode
 			if v.MultiMode != "" {
@@ -927,8 +936,10 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "path", v.Path)
 		case "grpc":
 			setValue(&query, "serviceName", v.Path)
-			if v.MultiMode != "" {
-				setValue(&query, "multiMode", v.MultiMode)
+			setValue(&query, "authority", v.Authority)
+			setValue(&query, "multiMode", v.MultiMode)
+			if multi, _ := strconv.ParseBool(v.MultiMode); multi {
+				setValue(&query, "mode", "multi")
 			}
 			setValue(&query, "idleTimeout", v.IdleTimeout)
 			setValue(&query, "healthCheckTimeout", v.HealthCheckTimeout)
