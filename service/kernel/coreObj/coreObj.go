@@ -307,6 +307,8 @@ type OutboundObject struct {
 	ProxySettings  *ProxySettings  `json:"proxySettings,omitempty"`
 	Mux            *Mux            `json:"mux,omitempty"`
 	Balancers      []string        `json:"-"`
+	// Optional lets v2raya_core block this outbound instead of refusing the config.
+	Optional bool `json:"optional,omitempty"`
 }
 type OutboundUser struct {
 	User  string `json:"user"`
