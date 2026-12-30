@@ -66,17 +66,14 @@ type hysteria2ClientSettings struct {
 type hysteria2Params struct {
 	password             string
 	sni                  string
+	echConfigList        string
 	pinnedPeerCertSha256 string
 	verifyPeerCertByName string
 	obfs                 string
 	obfsPassword         string
 }
 
-// parseLinkParams extracts the hysteria2 URL parameters, which are the source
-// of the transport config (password, sni, certificate pinning, salamander
-// obfs). Both the standard hysteria2 client parameter names
-// (pinSHA256/pinSha256) and v2rayA's legacy names (pinned_peer_cert_sha256)
-// are accepted.
+// The stored URI is the source of the Hysteria 2 transport and TLS settings.
 func (s *Hysteria2) parseLinkParams() (p hysteria2Params) {
 	if s.Link == "" {
 		return p
@@ -93,17 +90,12 @@ func (s *Hysteria2) parseLinkParams() (p hysteria2Params) {
 	}
 	q := u.Query()
 	p.sni = q.Get("sni")
-	p.pinnedPeerCertSha256 = q.Get("pinSHA256")
-	if p.pinnedPeerCertSha256 == "" {
-		p.pinnedPeerCertSha256 = q.Get("pinSha256")
-	}
-	if p.pinnedPeerCertSha256 == "" {
-		p.pinnedPeerCertSha256 = q.Get("pin_sha256")
-	}
-	if p.pinnedPeerCertSha256 == "" {
-		p.pinnedPeerCertSha256 = q.Get("pinned_peer_cert_sha256")
-	}
-	p.verifyPeerCertByName = q.Get("verify_peer_cert_by_name")
+	p.echConfigList = rawQueryValue(u.RawQuery, "ech")
+	p.pinnedPeerCertSha256 = firstNonEmpty(
+		q.Get("pinSHA256"), q.Get("pinSha256"), q.Get("pin_sha256"),
+		q.Get("pinned_peer_cert_sha256"), q.Get("pinnedPeerCertSha256"),
+	)
+	p.verifyPeerCertByName = firstNonEmpty(q.Get("verifyPeerCertByName"), q.Get("verify_peer_cert_by_name"))
 	p.obfs = q.Get("obfs")
 	p.obfsPassword = q.Get("obfs-password")
 	return p
@@ -126,6 +118,7 @@ func (s *Hysteria2) Configuration(info PriorInfo) (c Configuration, err error) {
 		return c, fmt.Errorf("hysteria2: %w", err)
 	}
 	tlsSettings := &coreObj.TLSSettings{
+		ECHConfigList:        p.echConfigList,
 		PinnedPeerCertSha256: pins,
 		VerifyPeerCertByName: p.verifyPeerCertByName,
 	}
