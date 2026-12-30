@@ -351,15 +351,13 @@ type TCPHeader struct {
 	Response HTTPResponse `json:"response"`
 }
 type KcpSettings struct {
-	Mtu              int       `json:"mtu"`
-	Tti              int       `json:"tti"`
-	UplinkCapacity   int       `json:"uplinkCapacity"`
-	DownlinkCapacity int       `json:"downlinkCapacity"`
-	Congestion       bool      `json:"congestion"`
-	ReadBufferSize   int       `json:"readBufferSize"`
-	WriteBufferSize  int       `json:"writeBufferSize"`
-	Header           KcpHeader `json:"header"`
-	Seed             string    `json:"seed,omitempty"`
+	Mtu              int  `json:"mtu"`
+	Tti              int  `json:"tti"`
+	UplinkCapacity   int  `json:"uplinkCapacity"`
+	DownlinkCapacity int  `json:"downlinkCapacity"`
+	Congestion       bool `json:"congestion"`
+	ReadBufferSize   int  `json:"readBufferSize"`
+	WriteBufferSize  int  `json:"writeBufferSize"`
 }
 type KcpHeader struct {
 	Type     string      `json:"type"`
