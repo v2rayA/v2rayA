@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -49,7 +50,14 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: wireguard link for %q has a missing or invalid port; expected wireguard://privateKey@host:port?publicKey=...", ErrInvalidParameter, u.Hostname())
 	}
-	q := u.Query()
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid wireguard query", ErrInvalidParameter)
+	}
+	addresses, err := wireGuardAddresses(strings.Join(q["address"], ","))
+	if err != nil {
+		return nil, err
+	}
 	keepAlive, _ := strconv.Atoi(q.Get("keepAlive"))
 	workers, _ := strconv.Atoi(q.Get("workers"))
 	mtu, _ := strconv.Atoi(q.Get("mtu"))
@@ -65,7 +73,7 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 		Port:         port,
 		PrivateKey:   privateKey,
 		PublicKey:    q.Get("publicKey"),
-		Address:      q.Get("address"),
+		Address:      strings.Join(addresses, ","),
 		PreSharedKey: q.Get("preSharedKey"),
 		AllowedIPs:   q.Get("allowedIPs"),
 		KeepAlive:    keepAlive,
@@ -77,7 +85,30 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 	}, nil
 }
 
+func wireGuardAddresses(value string) ([]string, error) {
+	if value == "" {
+		// Omit the field to let Xray supply its default addresses.
+		return nil, nil
+	}
+	addresses := strings.Split(value, ",")
+	for i, address := range addresses {
+		addresses[i] = strings.TrimSpace(address)
+		if _, err := netip.ParseAddr(addresses[i]); err == nil {
+			continue
+		}
+		if _, err := netip.ParsePrefix(addresses[i]); err != nil {
+			return nil, fmt.Errorf("%w: invalid wireguard address at position %d", ErrInvalidParameter, i+1)
+		}
+	}
+	return addresses, nil
+}
+
 func (s *WireGuard) Configuration(info PriorInfo) (c Configuration, err error) {
+	addresses, err := wireGuardAddresses(s.Address)
+	if err != nil {
+		return c, err
+	}
+
 	// Parse AllowedIPs
 	allowedIPs := strings.Split(s.AllowedIPs, ",")
 	if len(allowedIPs) == 0 || s.AllowedIPs == "" {
@@ -100,7 +131,7 @@ func (s *WireGuard) Configuration(info PriorInfo) (c Configuration, err error) {
 	// Build WireGuard settings
 	settings := coreObj.WireGuardSettings{
 		SecretKey: s.PrivateKey,
-		Address:   []string{s.Address},
+		Address:   addresses,
 		Peers: []coreObj.WireGuardPeer{{
 			Endpoint:     net.JoinHostPort(s.Server, strconv.Itoa(s.Port)),
 			PublicKey:    s.PublicKey,
