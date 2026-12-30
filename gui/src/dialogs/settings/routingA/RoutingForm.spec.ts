@@ -11,7 +11,7 @@ import RoutingForm from "./RoutingForm.vue";
 enableAutoUnmount(afterEach);
 afterEach(closeAllDialogs);
 
-const groups = ["proxy", "GEMINI", "TMP"];
+const groups = ["proxy", "GEMINI", "TMP", "US West", "HK-1"];
 
 function mountForm() {
   return mountWithApp(RoutingForm, {

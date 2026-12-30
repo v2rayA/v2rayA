@@ -30,6 +30,8 @@ watch(
   },
   { immediate: true },
 );
+// RoutingA rejects a target with a space, a leading digit or punctuation but _
+const parsableTarget = /^(?:_|[^\s\p{P}\p{Nd}=>])(?:_|[^\s\p{P}=>])*$/u;
 const names = computed(() => [
   ...new Set([
     "proxy",
@@ -37,7 +39,7 @@ const names = computed(() => [
     "block",
     // the proxy groups are valid targets too: the service rewrites a rule's
     // outbound tag into the group's balancer
-    ...store.outbounds,
+    ...store.outbounds.filter((name) => parsableTarget.test(name)),
     ...entries.value.flatMap((entry) =>
       entry.kind === "outbound" ? [entry.name] : [],
     ),
