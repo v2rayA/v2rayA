@@ -146,7 +146,7 @@ func (t *Trojan) ConfigurationMC(info PriorInfo) (c Configuration, err error) {
 		}
 		streamSettings.Network = "xhttp"
 		streamSettings.XHTTPSettings = xhttp.CoreOutbound.StreamSettings.XHTTPSettings
-	case "", "tcp", "raw", "original":
+	case "", "none", "tcp", "raw", "original":
 		// TCP is the default. Trojan-Go calls it "original".
 	default:
 		return Configuration{}, fmt.Errorf("unexpected transport type: %v", t.Type)
