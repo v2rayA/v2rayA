@@ -97,7 +97,8 @@ type V2Ray struct {
 	V                      string `json:"v"`
 	Protocol               string `json:"protocol"`
 
-	FinalMask *coreObj.FinalMask `json:"finalmask,omitempty"`
+	XHTTPExtra *coreObj.XHTTPExtra `json:"xhttpExtra,omitempty"`
+	FinalMask  *coreObj.FinalMask  `json:"finalmask,omitempty"`
 }
 
 // queryInt parses an integer query parameter; returns 0 if missing or invalid.
@@ -155,6 +156,12 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 	extra := q.Get("extra")
 	if extra == "" {
 		return
+	}
+	var fields coreObj.XHTTPExtra
+	// Skip values of the wrong type, as the lookups below do.
+	_ = json.Unmarshal([]byte(extra), &fields)
+	if fields != (coreObj.XHTTPExtra{}) {
+		data.XHTTPExtra = &fields
 	}
 	get := func(path string) string { return gjson.Get(extra, path).String() }
 	if data.ScMaxEachPostBytesFrom == 0 && data.ScMaxEachPostBytesTo == 0 {
@@ -222,9 +229,9 @@ func apply3XuiXHTTPParams(data *V2Ray, q url.Values) {
 			data.XmuxHMaxReusableFrom, data.XmuxHMaxReusableTo = from, to
 		}
 	}
-	if data.XmuxHKeepAlive == 0 {
-		if v, _, ok := parse3XuiXHTTPRange(get("xmux.hKeepAlivePeriod")); ok && v > 0 {
-			data.XmuxHKeepAlive = int64(v)
+	if !q.Has("xmuxHKeepAlive") {
+		if v, err := strconv.ParseInt(get("xmux.hKeepAlivePeriod"), 10, 64); err == nil {
+			data.XmuxHKeepAlive = v
 		}
 	}
 	if data.XHTTPHeaders == "" {
@@ -781,6 +788,9 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				XPaddingMethod:    v.XPaddingMethod,
 				UplinkHTTPMethod:  v.UplinkHTTPMethod,
 			}
+			if v.XHTTPExtra != nil {
+				xs.XHTTPExtra = *v.XHTTPExtra
+			}
 			// Parse custom headers
 			if v.XHTTPHeaders != "" {
 				var hdrs map[string]string
@@ -790,7 +800,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			}
 			// Range configs. The core panics on a non-positive
 			// scMaxEachPostBytes, a negative scMaxBufferedPosts (channel
-			// size) and a negative xPaddingBytes (repeat count); emit those
+			// size) and rejects non-positive xPaddingBytes; emit those
 			// only when the core accepts them, and let its defaults apply
 			// otherwise. The bounds are checked on the int32 the core
 			// receives, since the model keeps 64-bit values and a link value
@@ -809,7 +819,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 			if v.ScStreamUpServerFrom != 0 || v.ScStreamUpServerTo != 0 {
 				xs.ScStreamUpServerSecs = &coreObj.XHTTPRangeConfig{From: int32(v.ScStreamUpServerFrom), To: int32(v.ScStreamUpServerTo)}
 			}
-			if from, to := int32(v.XPaddingBytesFrom), int32(v.XPaddingBytesTo); (from != 0 || to != 0) && min(from, to) >= 0 {
+			if from, to := int32(v.XPaddingBytesFrom), int32(v.XPaddingBytesTo); min(from, to) > 0 {
 				xs.XPaddingBytes = &coreObj.XHTTPRangeConfig{From: from, To: to}
 			}
 			// Xmux
@@ -962,6 +972,10 @@ func (v *V2Ray) ExportToURL() string {
 			setValue(&query, "path", v.Path)
 			setValue(&query, "host", v.Host)
 			setValue(&query, "xhttpMode", v.XHTTPMode)
+			if v.XHTTPExtra != nil {
+				extra, _ := json.Marshal(v.XHTTPExtra)
+				query.Set("extra", string(extra))
+			}
 			if v.XHTTPHeaders != "" {
 				setValue(&query, "xhttpHeaders", v.XHTTPHeaders)
 			}

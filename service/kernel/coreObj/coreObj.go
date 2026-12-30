@@ -456,7 +456,20 @@ type XHTTPXmux struct {
 	HKeepAlivePeriod int64             `json:"hKeepAlivePeriod,omitempty"`
 }
 
+// XHTTPExtra carries the share-link options without a separate v2rayA query
+// parameter. They belong directly in xhttpSettings in the generated config.
+type XHTTPExtra struct {
+	SessionIDPlacement  string            `json:"sessionIDPlacement,omitempty"`
+	SessionIDKey        string            `json:"sessionIDKey,omitempty"`
+	SeqPlacement        string            `json:"seqPlacement,omitempty"`
+	SeqKey              string            `json:"seqKey,omitempty"`
+	UplinkDataPlacement string            `json:"uplinkDataPlacement,omitempty"`
+	UplinkDataKey       string            `json:"uplinkDataKey,omitempty"`
+	UplinkChunkSize     *XHTTPRangeConfig `json:"uplinkChunkSize,omitempty"`
+}
+
 type XHTTPSettings struct {
+	XHTTPExtra
 	Path                 string            `json:"path,omitempty"`
 	Host                 string            `json:"host,omitempty"`
 	Mode                 string            `json:"mode,omitempty"`
