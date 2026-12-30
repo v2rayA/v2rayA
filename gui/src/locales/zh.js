@@ -87,6 +87,7 @@ export default {
     expires: "到期 {date}",
   },
   common: {
+    storageBlocked: "请允许此网站在浏览器中存储数据，然后刷新页面以打开 v2rayA。",
     optional: "可选",
     dashboard: "仪表板",
     proxies: "代理",

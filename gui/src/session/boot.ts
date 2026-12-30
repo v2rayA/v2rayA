@@ -1,7 +1,7 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import AppShell from "@/AppShell.vue";
-import i18n from "@/plugins/i18n";
+import i18n, { storageBlocked } from "@/plugins/i18n";
 import "@/plugins/dayjs";
 import { vuetify } from "@/theme";
 
@@ -23,6 +23,8 @@ function initializeBackendAddress(): void {
 }
 
 export function buildApp() {
+  if (storageBlocked)
+    return createApp(() => i18n.global.t("common.storageBlocked"));
   initializeBackendAddress();
   return createApp(AppShell).use(createPinia()).use(vuetify).use(i18n);
 }

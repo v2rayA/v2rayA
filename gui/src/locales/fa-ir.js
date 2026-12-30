@@ -90,6 +90,8 @@ export default {
     expires: "انقضا {date}",
   },
   common: {
+    storageBlocked:
+      "برای باز کردن v2rayA، به این سایت اجازه دهید داده‌ها را در مرورگر ذخیره کند و سپس صفحه را دوباره بارگیری کنید.",
     optional: "اختیاری",
     dashboard: "داشبورد",
     proxies: "پروکسی‌ها",

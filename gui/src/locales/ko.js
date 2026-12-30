@@ -89,6 +89,8 @@ export default {
     expires: "만료일 {date}",
   },
   common: {
+    storageBlocked:
+      "v2rayA를 열려면 이 사이트가 브라우저에 데이터를 저장하도록 허용한 다음 페이지를 새로고침하세요.",
     optional: "선택",
     dashboard: "대시보드",
     proxies: "프록시",
