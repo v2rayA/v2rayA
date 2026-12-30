@@ -309,18 +309,35 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	if data.Net == "" {
 		data.Net = "tcp"
 	}
-	if fm := u.Query().Get("fm"); fm != "" && (strings.EqualFold(data.Net, "tcp") || strings.EqualFold(data.Net, "raw")) {
+	kcp := strings.EqualFold(data.Net, "mkcp") || strings.EqualFold(data.Net, "kcp")
+	if fm := u.Query().Get("fm"); fm != "" && (kcp || strings.EqualFold(data.Net, "tcp") || strings.EqualFold(data.Net, "raw")) {
 		var mask *coreObj.FinalMask
 		if err := json.Unmarshal([]byte(fm), &mask); err != nil || mask == nil {
 			return nil, fmt.Errorf("%w: invalid vless fm object", ErrInvalidParameter)
+		}
+		if kcp {
+			mask.Tcp = nil
+		} else {
+			mask.Udp = nil
 		}
 		for _, layer := range mask.Tcp {
 			if strings.TrimSpace(layer.Type) == "" || (len(layer.Settings) > 0 && layer.Settings[0] != '{') {
 				return nil, fmt.Errorf("%w: invalid vless fm TCP layer", ErrInvalidParameter)
 			}
 		}
-		if len(mask.Tcp) > 0 {
-			data.FinalMask = &coreObj.FinalMask{Tcp: mask.Tcp}
+		for _, layer := range mask.Udp {
+			// The other UDP layers can run scripts or change the destination.
+			switch strings.ToLower(layer.Type) {
+			case "mkcp-legacy", "header-custom", "salamander", "sudoku":
+			default:
+				return nil, fmt.Errorf("%w: unsupported mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
+			}
+			if len(layer.Settings) > 0 && layer.Settings[0] != '{' {
+				return nil, fmt.Errorf("%w: invalid settings for mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
+			}
+		}
+		if len(mask.Tcp)+len(mask.Udp) > 0 {
+			data.FinalMask = mask
 		}
 	}
 	if data.Net == "grpc" {
@@ -335,41 +352,13 @@ func ParseVlessURL(vless string) (data *V2Ray, err error) {
 	if data.TLS == "" {
 		data.TLS = "none"
 	}
-	if strings.EqualFold(data.Net, "mkcp") || strings.EqualFold(data.Net, "kcp") {
-		q, err := url.ParseQuery(u.RawQuery)
-		if err != nil {
-			return nil, fmt.Errorf("%w: malformed mKCP query", ErrInvalidParameter)
-		}
-		data.Path = q.Get("seed")
+	if kcp {
+		data.Path = u.Query().Get("seed")
 		data.KcpMtu = queryInt(u, "mtu")
 		data.KcpTti = queryInt(u, "tti")
-		// Xray requires at least one packet to fit its default 2 MiB sending window.
-		if q.Has("mtu") && (data.KcpMtu < 21 || data.KcpMtu > 2<<20) {
-			return nil, fmt.Errorf("%w: invalid mKCP mtu", ErrInvalidParameter)
-		}
-		if q.Has("tti") && (data.KcpTti < 10 || data.KcpTti > 1000) {
-			return nil, fmt.Errorf("%w: invalid mKCP tti", ErrInvalidParameter)
-		}
-		if fm := q.Get("fm"); fm != "" {
-			var mask *coreObj.FinalMask
-			if err := json.Unmarshal([]byte(fm), &mask); err != nil || mask == nil {
-				return nil, fmt.Errorf("%w: invalid vless fm object", ErrInvalidParameter)
-			}
-			for _, layer := range mask.Udp {
-				// Limit imported layers to packet transforms. Other layers can
-				// load local files, run scripts or change the destination.
-				switch strings.ToLower(layer.Type) {
-				case "mkcp-legacy", "header-custom", "salamander", "sudoku":
-				default:
-					return nil, fmt.Errorf("%w: unsupported mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
-				}
-				if len(layer.Settings) > 0 && layer.Settings[0] != '{' {
-					return nil, fmt.Errorf("%w: invalid settings for mKCP UDP layer %q", ErrInvalidParameter, layer.Type)
-				}
-			}
-			if len(mask.Udp) > 0 {
-				data.FinalMask = &coreObj.FinalMask{Udp: mask.Udp}
-			}
+		// The core refuses to start outside these limits.
+		if data.KcpMtu != 0 && data.KcpMtu < 21 || data.KcpTti != 0 && (data.KcpTti < 10 || data.KcpTti > 1000) {
+			return nil, fmt.Errorf("%w: invalid mKCP mtu or tti", ErrInvalidParameter)
 		}
 	}
 	if data.Net == "quic" {
@@ -717,10 +706,10 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 				Congestion:       false,
 				ReadBufferSize:   2,
 				WriteBufferSize:  2,
-				Header: coreObj.KcpHeader{
-					Type: v.Type,
-				},
-				Seed: v.Path,
+			}
+			core.StreamSettings.FinalMask = v.FinalMask
+			if v.FinalMask == nil {
+				core.StreamSettings.FinalMask = legacyKcpMask(v.Type, v.Path)
 			}
 		case "tcp":
 			if strings.ToLower(v.Type) == "http" {
@@ -932,6 +921,23 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		PluginChain:  "",
 		UDPSupport:   true,
 	}, nil
+}
+
+// legacyKcpMask builds the layers for a header and seed, which Xray no longer
+// reads from kcpSettings. Older servers expect the seed layer first, even when empty.
+func legacyKcpMask(header, seed string) *coreObj.FinalMask {
+	layers := []map[string]string{{"value": seed}}
+	if header != "" && header != "none" {
+		layers = append(layers, map[string]string{"header": strings.TrimSuffix(header, "-video")})
+	} else if seed == "" {
+		return nil
+	}
+	var mask coreObj.FinalMask
+	for _, layer := range layers {
+		settings, _ := json.Marshal(layer)
+		mask.Udp = append(mask.Udp, coreObj.UdpMask{Type: "mkcp-legacy", Settings: settings})
+	}
+	return &mask
 }
 
 func (v *V2Ray) ExportToURL() string {
