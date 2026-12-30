@@ -32,6 +32,7 @@ type Trojan struct {
 	Host                 string `json:"host"`
 	Path                 string `json:"path"`
 	XHTTPMode            string `json:"xhttpMode,omitempty"`
+	XHTTPExtra           string `json:"xhttpExtra,omitempty"`
 	ServiceName          string `json:"serviceName"`
 	Alpn                 string `json:"alpn,omitempty"`
 	PinnedPeerCertSha256 string `json:"pinnedPeerCertSha256,omitempty"`
@@ -87,9 +88,7 @@ func ParseTrojanURL(u string) (data *Trojan, err error) {
 	}
 	switch strings.ToLower(data.Type) {
 	case "xhttp", "splithttp":
-		if t.Query().Get("extra") != "" {
-			return nil, fmt.Errorf("%w: unsupported Trojan XHTTP extra settings", ErrInvalidParameter)
-		}
+		data.XHTTPExtra = t.Query().Get("extra")
 		data.XHTTPMode = t.Query().Get("xhttpMode")
 		if data.XHTTPMode == "" {
 			data.XHTTPMode = t.Query().Get("mode")
@@ -138,8 +137,15 @@ func (t *Trojan) ConfigurationMC(info PriorInfo) (c Configuration, err error) {
 		streamSettings.Network = "httpupgrade"
 		streamSettings.HTTPUpgrade = &coreObj.HTTPUpgrade{Host: t.Host, Path: t.Path}
 	case "xhttp", "splithttp":
+		// Reuse the VLESS builder, which already maps extra to core settings.
+		v := &V2Ray{Protocol: "vless", Net: "xhttp", Host: t.Host, Path: t.Path, XHTTPMode: t.XHTTPMode}
+		apply3XuiXHTTPParams(v, url.Values{"extra": {t.XHTTPExtra}})
+		xhttp, err := v.Configuration(PriorInfo{})
+		if err != nil {
+			return Configuration{}, err
+		}
 		streamSettings.Network = "xhttp"
-		streamSettings.XHTTPSettings = &coreObj.XHTTPSettings{Host: t.Host, Path: t.Path, Mode: t.XHTTPMode}
+		streamSettings.XHTTPSettings = xhttp.CoreOutbound.StreamSettings.XHTTPSettings
 	case "", "tcp", "raw", "original":
 		// TCP is the default. Trojan-Go calls it "original".
 	default:
@@ -189,6 +195,7 @@ func (t *Trojan) ExportToURL() string {
 	switch net {
 	case "xhttp", "splithttp":
 		setValue(&query, "mode", t.XHTTPMode)
+		setValue(&query, "extra", t.XHTTPExtra)
 		fallthrough
 	case "websocket", "ws", "http", "h2", "httpupgrade":
 		setValue(&query, "path", t.Path)

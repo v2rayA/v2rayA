@@ -14,6 +14,7 @@ func TestHTTPTransportRoundTrip(t *testing.T) {
 		{"trojan", "httpupgrade", "httpupgrade", ""},
 		{"trojan", "xhttp", "xhttp", ""},
 		{"trojan", "splithttp&mode=packet-up", "xhttp", "packet-up"},
+		{"trojan", "xhttp&mode=auto&extra=%7B%22noSSEHeader%22%3Atrue%7D", "xhttp", "auto"},
 		{"trojan-go", "xhttp&xhttpMode=stream-up", "xhttp", "stream-up"},
 		{"vless", "httpupgrade", "httpupgrade", ""},
 		{"vless", "splithttp&mode=stream-up", "xhttp", "stream-up"},
@@ -70,13 +71,11 @@ func TestTrojanTransportDefaultsAndErrors(t *testing.T) {
 			t.Fatalf("%s: got network %q, want TCP", link, got)
 		}
 	}
-	for _, transport := range []string{"unknown", "xhttp&extra=%7B%22noSSEHeader%22%3Atrue%7D"} {
-		obj, err := ParseTrojanURL("trojan://demo@127.0.0.1:443?type=" + transport)
-		if err == nil {
-			_, err = obj.Configuration(PriorInfo{})
-		}
-		if err == nil {
-			t.Errorf("type=%s: unsupported transport settings silently accepted", transport)
-		}
+	obj, err := ParseTrojanURL("trojan://demo@127.0.0.1:443?type=unknown")
+	if err == nil {
+		_, err = obj.Configuration(PriorInfo{})
+	}
+	if err == nil {
+		t.Error("type=unknown: unsupported transport silently accepted")
 	}
 }
