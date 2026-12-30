@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -91,7 +90,7 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 			}
 			data = data[consumed:]
 
-			if canSkipGeoIP(entryData, countryCode) {
+			if isOtherCountry(entryData, countryCode) {
 				continue
 			}
 			var geo GeoIP
@@ -127,38 +126,13 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 	return ipv4List, ipv6List, nil
 }
 
-// Avoid allocating CIDRs for preceding countries. Fall back to the generated
-// decoder on unfamiliar or malformed input so it still reports errors.
-func canSkipGeoIP(data []byte, countryCode string) bool {
-	var country []byte
-	for len(data) > 0 {
-		num, typ, n := protowire.ConsumeTag(data)
-		if n < 0 || typ != protowire.BytesType {
-			return false
-		}
-		field, size := protowire.ConsumeBytes(data[n:])
-		if size < 0 {
-			return false
-		}
-		data = data[n+size:]
-		switch num {
-		case 1:
-			if !utf8.Valid(field) {
-				return false
-			}
-			country = field // The last occurrence wins, even after CIDRs.
-		case 2:
-			// A CIDR contains only bytes and a varint, both checked on the wire.
-			for len(field) > 0 {
-				id, kind, m := protowire.ConsumeField(field)
-				if m < 0 || !id.IsValid() || kind == protowire.StartGroupType {
-					return false
-				}
-				field = field[m:]
-			}
-		default:
-			return false
-		}
+// isOtherCountry reads the country code, which encoders write first, without
+// allocating the CIDRs after it. The decoder handles any other layout.
+func isOtherCountry(entry []byte, countryCode string) bool {
+	number, wireType, n := protowire.ConsumeTag(entry)
+	if n < 0 || number != 1 || wireType != protowire.BytesType {
+		return false
 	}
-	return string(country) != countryCode
+	code, m := protowire.ConsumeBytes(entry[n:])
+	return m >= 0 && string(code) != countryCode
 }

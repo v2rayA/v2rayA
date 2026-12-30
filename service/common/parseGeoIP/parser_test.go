@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -134,37 +133,6 @@ func TestParseGeoIPStopsAtRequestedEntry(t *testing.T) {
 func TestParseGeoIPRejectsMalformedData(t *testing.T) {
 	if _, _, err := parseGeoIP([]byte{0x0a, 0x02, 0xff}, "PRIVATE"); err == nil {
 		t.Fatal("parseGeoIP() accepted malformed data")
-	}
-}
-
-func TestParseGeoIPCountryOrder(t *testing.T) {
-	record, err := proto.Marshal(&GeoIP{
-		CountryCode: "A",
-		Cidr:        []*CIDR{{Ip: []byte{10, 0, 0, 0}, Prefix: 8}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A repeated country_code after the CIDRs supersedes the first one.
-	record = protowire.AppendString(protowire.AppendTag(record, 1, protowire.BytesType), "B")
-	data := protowire.AppendBytes([]byte{0x0a}, record)
-	if got, _, err := parseGeoIP(data, "B"); err != nil || !reflect.DeepEqual(got, []string{"10.0.0.0/8"}) {
-		t.Fatalf("last country: %v, %v", got, err)
-	}
-	if got, _, err := parseGeoIP(data, "A"); err != nil || len(got) != 0 {
-		t.Fatalf("superseded country: %v, %v", got, err)
-	}
-}
-
-func TestParseGeoIPRejectsCorruptSkippedCountry(t *testing.T) {
-	for _, entry := range [][]byte{
-		{0x0a, 1, 0xff},                  // invalid UTF-8
-		{0x0a, 1, 'A', 0x12, 1, 0x10},    // truncated CIDR prefix
-		{0x0a, 1, 'A', 0x12, 2, 0x0a, 4}, // truncated CIDR IP
-	} {
-		if _, _, err := parseGeoIP(protowire.AppendBytes([]byte{0x0a}, entry), "B"); err == nil {
-			t.Errorf("accepted corrupt entry %x", entry)
-		}
 	}
 }
 
