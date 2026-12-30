@@ -31,6 +31,8 @@ type Trojan struct {
 	Encryption           string `json:"encryption"`
 	Host                 string `json:"host"`
 	Path                 string `json:"path"`
+	XHTTPMode            string `json:"xhttpMode,omitempty"`
+	XHTTPExtra           string `json:"xhttpExtra,omitempty"`
 	ServiceName          string `json:"serviceName"`
 	Alpn                 string `json:"alpn,omitempty"`
 	PinnedPeerCertSha256 string `json:"pinnedPeerCertSha256,omitempty"`
@@ -72,6 +74,7 @@ func ParseTrojanURL(u string) (data *Trojan, err error) {
 		Sni:                  sni,
 		Alpn:                 t.Query().Get("alpn"),
 		Type:                 t.Query().Get("type"),
+		Host:                 t.Query().Get("host"),
 		Path:                 t.Query().Get("path"),
 		ServiceName:          t.Query().Get("serviceName"),
 		PinnedPeerCertSha256: t.Query().Get("pinnedPeerCertSha256"),
@@ -82,14 +85,14 @@ func ParseTrojanURL(u string) (data *Trojan, err error) {
 	if t.Scheme == "trojan-go" {
 		data.Protocol = "trojan-go"
 		data.Encryption = t.Query().Get("encryption")
-		data.Host = t.Query().Get("host")
-		data.Path = t.Query().Get("path")
-		data.ServiceName = t.Query().Get("serviceName")
-		data.Type = t.Query().Get("type")
-	} else if data.Host == "" {
-		// plain trojan over ws/h2 carries the Host header the same way;
-		// ConfigurationMC and ExportToURL both use it
-		data.Host = t.Query().Get("host")
+	}
+	switch strings.ToLower(data.Type) {
+	case "xhttp", "splithttp":
+		data.XHTTPExtra = t.Query().Get("extra")
+		data.XHTTPMode = t.Query().Get("xhttpMode")
+		if data.XHTTPMode == "" {
+			data.XHTTPMode = t.Query().Get("mode")
+		}
 	}
 	return data, nil
 }
@@ -130,8 +133,23 @@ func (t *Trojan) ConfigurationMC(info PriorInfo) (c Configuration, err error) {
 			Path:    t.Path,
 			Headers: coreObj.Headers{Host: t.Host},
 		}
+	case "httpupgrade":
+		streamSettings.Network = "httpupgrade"
+		streamSettings.HTTPUpgrade = &coreObj.HTTPUpgrade{Host: t.Host, Path: t.Path}
+	case "xhttp", "splithttp":
+		// Reuse the VLESS builder, which already maps extra to core settings.
+		v := &V2Ray{Protocol: "vless", Net: "xhttp", Host: t.Host, Path: t.Path, XHTTPMode: t.XHTTPMode}
+		apply3XuiXHTTPParams(v, url.Values{"extra": {t.XHTTPExtra}})
+		xhttp, err := v.Configuration(PriorInfo{})
+		if err != nil {
+			return Configuration{}, err
+		}
+		streamSettings.Network = "xhttp"
+		streamSettings.XHTTPSettings = xhttp.CoreOutbound.StreamSettings.XHTTPSettings
+	case "", "tcp", "raw", "original":
+		// TCP is the default. Trojan-Go calls it "original".
 	default:
-		// tcp is default
+		return Configuration{}, fmt.Errorf("unexpected transport type: %v", t.Type)
 	}
 	return Configuration{
 		CoreOutbound: coreObj.OutboundObject{
@@ -175,7 +193,11 @@ func (t *Trojan) ExportToURL() string {
 	net := strings.ToLower(t.Type)
 
 	switch net {
-	case "websocket", "ws", "http", "h2":
+	case "xhttp", "splithttp":
+		setValue(&query, "mode", t.XHTTPMode)
+		setValue(&query, "extra", t.XHTTPExtra)
+		fallthrough
+	case "websocket", "ws", "http", "h2", "httpupgrade":
 		setValue(&query, "path", t.Path)
 		setValue(&query, "host", t.Host)
 	case "mkcp", "kcp":

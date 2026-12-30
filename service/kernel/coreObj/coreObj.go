@@ -248,6 +248,7 @@ type StreamSettings struct {
 	KcpSettings      *KcpSettings      `json:"kcpSettings,omitempty"`
 	WsSettings       *WsSettings       `json:"wsSettings,omitempty"`
 	HTTPSettings     *HttpSettings     `json:"httpSettings,omitempty"`
+	HTTPUpgrade      *HTTPUpgrade      `json:"httpupgradeSettings,omitempty"`
 	GrpcSettings     *GrpcSettings     `json:"grpcSettings,omitempty"`
 	QuicSettings     *QuicSettings     `json:"quicSettings,omitempty"`
 	HysteriaSettings *HysteriaSettings `json:"hysteriaSettings,omitempty"`
@@ -369,6 +370,10 @@ type HttpSettings struct {
 	Path   string   `json:"path"`
 	Host   []string `json:"host,omitempty"`
 	Method string   `json:"method,omitempty"`
+}
+type HTTPUpgrade struct {
+	Path string `json:"path,omitempty"`
+	Host string `json:"host,omitempty"`
 }
 type QuicSettings struct {
 	Header   KcpHeader `json:"header"`
