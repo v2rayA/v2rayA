@@ -10,6 +10,7 @@ import {
   mdiPencilOutline,
 } from "@mdi/js";
 import { useConfirm, useDialog } from "@/composables";
+import { useAppStore } from "@/stores/app";
 import { parse, serialize, type Entry } from "./rules";
 import RuleDialog from "./RuleDialog.vue";
 import OutboundDialog from "./OutboundDialog.vue";
@@ -20,6 +21,7 @@ const emit = defineEmits<{ "update:modelValue": [text: string] }>();
 const { t } = useI18n();
 const { open } = useDialog();
 const confirm = useConfirm();
+const store = useAppStore();
 const entries = ref<Entry[]>([]);
 watch(
   () => props.modelValue,
@@ -28,13 +30,20 @@ watch(
   },
   { immediate: true },
 );
+// RoutingA rejects a target with a space, a leading digit or punctuation but _
+const parsableTarget = /^(?:_|[^\s\p{P}\p{Nd}=>])(?:_|[^\s\p{P}=>])*$/u;
 const names = computed(() => [
-  "proxy",
-  "direct",
-  "block",
-  ...entries.value.flatMap((entry) =>
-    entry.kind === "outbound" ? [entry.name] : [],
-  ),
+  ...new Set([
+    "proxy",
+    "direct",
+    "block",
+    // the proxy groups are valid targets too: the service rewrites a rule's
+    // outbound tag into the group's balancer
+    ...store.outbounds.filter((name) => parsableTarget.test(name)),
+    ...entries.value.flatMap((entry) =>
+      entry.kind === "outbound" ? [entry.name] : [],
+    ),
+  ]),
 ]);
 const defaults = computed(() =>
   entries.value.find((entry) => entry.kind === "default"),
