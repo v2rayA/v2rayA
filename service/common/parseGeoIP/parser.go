@@ -1,7 +1,10 @@
 package parseGeoIP
 
 import (
+	"bufio"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -55,12 +58,13 @@ func Parser(filename string, countryCode string) ([]string, []string, error) {
 		}
 	}
 
-	data, err := os.ReadFile(realpath)
+	f, err := os.Open(realpath)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer f.Close()
 
-	ipv4List, ipv6List, err := parseGeoIP(data, countryCode)
+	ipv4List, ipv6List, err := parseGeoIP(f, info.Size(), countryCode)
 	if err != nil {
 		return ipv4List, ipv6List, err
 	}
@@ -69,61 +73,84 @@ func Parser(filename string, countryCode string) ([]string, []string, error) {
 	return ipv4List, ipv6List, nil
 }
 
-func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
-	var ipv4List []string
-	var ipv6List []string
+// maxCountryField bounds the country code field, which is a two-letter code or
+// a short group name such as PRIVATE.
+const maxCountryField = 64
 
-	// GeoIPList contains repeated GeoIP messages in field 1. Decoding the
-	// complete list expands a roughly 22 MiB asset to hundreds of MiB in
-	// memory. Skip unrelated CIDRs and stop at the requested country.
-	for len(data) > 0 {
-		number, wireType, n := protowire.ConsumeTag(data)
-		if n < 0 {
-			return ipv4List, ipv6List, protowire.ParseError(n)
+func parseGeoIP(r io.Reader, size int64, countryCode string) ([]string, []string, error) {
+	br := bufio.NewReader(r)
+
+	// GeoIPList contains repeated GeoIP messages in field 1. The asset is
+	// roughly 22 MiB, too much to hold in memory on a router with 256 MiB of
+	// RAM. Read one entry at a time, skip unrelated countries without loading
+	// them and stop at the requested one.
+	for size > 0 {
+		tag, err := readUvarint(br, &size)
+		if err != nil {
+			return nil, nil, err
 		}
-		data = data[n:]
+		if tag != protowire.EncodeTag(1, protowire.BytesType) {
+			return nil, nil, fmt.Errorf("unexpected tag %d in geoip list", tag)
+		}
+		length, err := readUvarint(br, &size)
+		if err != nil {
+			return nil, nil, err
+		}
+		if size < 0 || length > uint64(size) {
+			return nil, nil, io.ErrUnexpectedEOF
+		}
+		size -= int64(length)
 
-		if number == 1 && wireType == protowire.BytesType {
-			entryData, consumed := protowire.ConsumeBytes(data)
-			if consumed < 0 {
-				return ipv4List, ipv6List, protowire.ParseError(consumed)
+		head, err := br.Peek(int(min(length, maxCountryField)))
+		if err != nil {
+			return nil, nil, err
+		}
+		if isOtherCountry(head, countryCode) {
+			if _, err := br.Discard(int(length)); err != nil {
+				return nil, nil, err
 			}
-			data = data[consumed:]
+			continue
+		}
 
-			if isOtherCountry(entryData, countryCode) {
-				continue
-			}
-			var geo GeoIP
-			if err := proto.Unmarshal(entryData, &geo); err != nil {
-				return ipv4List, ipv6List, err
-			}
-			if geo.CountryCode != countryCode {
-				continue
-			}
+		entryData := make([]byte, length)
+		if _, err := io.ReadFull(br, entryData); err != nil {
+			return nil, nil, err
+		}
+		var geo GeoIP
+		if err := proto.Unmarshal(entryData, &geo); err != nil {
+			return nil, nil, err
+		}
+		if geo.CountryCode != countryCode {
+			continue
+		}
 
-			for _, c := range geo.Cidr {
-				ip := net.IP(c.Ip)
-				if strings.Contains(ip.String(), ":") {
-					ipv6List = append(ipv6List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
-				} else {
-					if strings.Contains(ip.String(), "198.18.0.0") {
-						// 跳过fakeip
-						continue
-					}
-					ipv4List = append(ipv4List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
+		var ipv4List []string
+		var ipv6List []string
+		for _, c := range geo.Cidr {
+			ip := net.IP(c.Ip)
+			if strings.Contains(ip.String(), ":") {
+				ipv6List = append(ipv6List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
+			} else {
+				if strings.Contains(ip.String(), "198.18.0.0") {
+					// 跳过fakeip
+					continue
 				}
+				ipv4List = append(ipv4List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
 			}
-			return ipv4List, ipv6List, nil
 		}
-
-		consumed := protowire.ConsumeFieldValue(number, wireType, data)
-		if consumed < 0 {
-			return ipv4List, ipv6List, protowire.ParseError(consumed)
-		}
-		data = data[consumed:]
+		return ipv4List, ipv6List, nil
 	}
 
-	return ipv4List, ipv6List, nil
+	return nil, nil, nil
+}
+
+func readUvarint(br *bufio.Reader, size *int64) (uint64, error) {
+	v, err := binary.ReadUvarint(br)
+	if err != nil {
+		return 0, err
+	}
+	*size -= int64(protowire.SizeVarint(v))
+	return v, nil
 }
 
 // isOtherCountry reads the country code, which encoders write first, without
