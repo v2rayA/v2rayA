@@ -1,10 +1,12 @@
 package parseGeoIP
 
 import (
+	"bytes"
 	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -118,7 +120,7 @@ func TestParseGeoIPStopsAtRequestedEntry(t *testing.T) {
 	// A malformed record after the requested entry must not be decoded.
 	data = append(data, 0x0a, 0x02, 0xff)
 
-	ipv4, ipv6, err := parseGeoIP(data, "PRIVATE")
+	ipv4, ipv6, err := parseGeoIP(bytes.NewReader(data), int64(len(data)), "PRIVATE")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +133,7 @@ func TestParseGeoIPStopsAtRequestedEntry(t *testing.T) {
 }
 
 func TestParseGeoIPRejectsMalformedData(t *testing.T) {
-	if _, _, err := parseGeoIP([]byte{0x0a, 0x02, 0xff}, "PRIVATE"); err == nil {
+	if _, _, err := parseGeoIP(bytes.NewReader([]byte{0x0a, 0x02, 0xff}), 3, "PRIVATE"); err == nil {
 		t.Fatal("parseGeoIP() accepted malformed data")
 	}
 }
@@ -147,12 +149,45 @@ func TestParseGeoIPSkippedCountryAllocations(t *testing.T) {
 			t.Fatal(err)
 		}
 		return testing.AllocsPerRun(10, func() {
-			if _, _, err := parseGeoIP(data, "B"); err != nil {
+			if _, _, err := parseGeoIP(bytes.NewReader(data), int64(len(data)), "B"); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
 	if small, large := allocs(1), allocs(1024); large > small+1 {
 		t.Fatalf("skipped CIDRs grew allocations from %.0f to %.0f", small, large)
+	}
+}
+
+func TestParserDoesNotLoadWholeAsset(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XRAY_LOCATION_ASSET", dir)
+	parserCache = make(map[parserCacheKey]parserResult)
+	t.Cleanup(func() { parserCache = make(map[parserCacheKey]parserResult) })
+
+	other := &GeoIP{CountryCode: "A"}
+	for range 1 << 18 {
+		other.Cidr = append(other.Cidr, &CIDR{Ip: []byte{10, 0, 0, 0}, Prefix: 8})
+	}
+	data, err := proto.Marshal(&GeoIPList{Entry: []*GeoIP{
+		other,
+		{CountryCode: "B", Cidr: []*CIDR{{Ip: []byte{192, 0, 2, 0}, Prefix: 24}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "large.dat"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, _, err := Parser("large.dat", "B")
+	runtime.ReadMemStats(&after)
+	if err != nil || !reflect.DeepEqual(got, []string{"192.0.2.0/24"}) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > uint64(len(data))/4 {
+		t.Fatalf("allocated %d bytes to read one entry of a %d byte asset", allocated, len(data))
 	}
 }
