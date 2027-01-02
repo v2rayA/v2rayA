@@ -161,7 +161,7 @@ defineExpose({ sync });
         rounded="xl"
         class="dashboard-wide pa-4"
       >
-        <div class="d-flex align-center flex-wrap ga-2 mb-3">
+        <div class="d-flex align-center flex-wrap ga-2 mb-1">
           <v-icon :icon="mdiChartLine" size="20" color="on-surface-variant" />
           <h2 class="md3-title-small flex-grow-1">
             {{ t("dashboard.networkSpeed") }}
@@ -187,12 +187,21 @@ defineExpose({ sync });
           />
         </div>
         <p
-          class="md3-body-small text-on-surface-variant dashboard-figures mt-2 mb-0"
+          class="d-flex flex-wrap ga-2 md3-body-small text-on-surface-variant dashboard-figures mt-2 mb-0"
           dir="ltr"
         >
-          {{ t("dashboard.trafficUsage") }}: ↓
-          {{ formatBytes(traffic.downTotal.value) }} ↑
-          {{ formatBytes(traffic.upTotal.value) }}
+          <span>
+            <bdi>{{ t("dashboard.trafficUsage") }}</bdi
+            >: ↓ {{ formatBytes(traffic.downTotal.value) }} ↑
+            {{ formatBytes(traffic.upTotal.value) }}
+          </span>
+          <span class="ml-auto text-no-wrap">
+            {{
+              t("dashboard.trafficWindow", {
+                seconds: traffic.downSeries.value.length,
+              })
+            }}
+          </span>
         </p>
       </v-card>
 

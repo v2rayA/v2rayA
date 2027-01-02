@@ -69,6 +69,7 @@ export default {
     status: "Состояние ядра",
     networkSpeed: "Скорость сети",
     trafficUsage: "Расход трафика",
+    trafficWindow: "{seconds} с",
     nodeLatency: "Задержка узлов",
     moreMembers: "Ещё {n}",
     inUse: "Текущий узел",

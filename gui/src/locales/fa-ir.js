@@ -69,6 +69,7 @@ export default {
     status: "وضعیت هسته",
     networkSpeed: "سرعت شبکه",
     trafficUsage: "مصرف ترافیک",
+    trafficWindow: "{seconds} ثانیه",
     nodeLatency: "تأخیر گره‌ها",
     moreMembers: "{n} مورد دیگر",
     inUse: "گره در حال استفاده",

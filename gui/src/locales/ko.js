@@ -68,6 +68,7 @@ export default {
     status: "코어 상태",
     networkSpeed: "네트워크 속도",
     trafficUsage: "트래픽 사용량",
+    trafficWindow: "{seconds}초",
     nodeLatency: "노드 지연 시간",
     moreMembers: "{n}개 더 보기",
     inUse: "사용 중인 노드",

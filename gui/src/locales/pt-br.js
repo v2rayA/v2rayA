@@ -70,6 +70,7 @@ export default {
     status: "Estado do núcleo",
     networkSpeed: "Velocidade da rede",
     trafficUsage: "Uso de tráfego",
+    trafficWindow: "{seconds} s",
     nodeLatency: "Latência dos nós",
     moreMembers: "Mais 1 | Mais {n}",
     inUse: "Nó em uso",
