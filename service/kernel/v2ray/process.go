@@ -160,6 +160,7 @@ func NewProcess(tmpl *Template,
 }
 
 type logInfoWriter struct {
+	prefix string
 }
 
 func (w logInfoWriter) Write(p []byte) (n int, err error) {
@@ -179,19 +180,20 @@ func (w logInfoWriter) Write(p []byte) (n int, err error) {
 		fields := strings.SplitN(line, " ", 3)
 		if len(fields) >= 3 {
 			if _, err := time.Parse("2006/01/02 15:04:05", fields[0]+" "+fields[1]); err == nil {
-				log.Info("%v", fields[2])
-			} else {
-				log.Info("%v", line)
+				line = fields[2]
 			}
-		} else {
-			log.Info("%v", line)
 		}
-
+		log.Info("%s%s", w.prefix, line)
 	}
 	return len(p), nil
 }
 
 var logWriter logInfoWriter
+
+func AttachProbeLog(cmd *exec.Cmd) {
+	writer := logInfoWriter{prefix: "[probe] "}
+	cmd.Stdout, cmd.Stderr = writer, writer
+}
 
 func (p *Process) Close() error {
 	p.mutex.Lock()
