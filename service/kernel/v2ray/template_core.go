@@ -68,33 +68,7 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 	tmplJson.Variant, tmplJson.CoreVersion, _ = where.GetV2rayServiceVersion()
 	t = &tmplJson
 	t.Setting = setting
-	// log
-	logLevel := setting.LogLevel
-	if logLevel == "" {
-		logLevel = conf.GetEnvironmentConfig().LogLevel
-	}
-	logLevel = strings.ToLower(logLevel)
-	t.Log = new(coreObj.Log)
-	switch logLevel {
-	case "trace", "debug":
-		t.Log.Loglevel = "debug"
-		t.Log.Access = ""
-		t.Log.Error = ""
-	case "info":
-		t.Log.Loglevel = "info"
-		t.Log.Access = ""
-		t.Log.Error = "none"
-	case "warn", "warning":
-		t.Log.Loglevel = "warning"
-		t.Log.Access = "none"
-		t.Log.Error = ""
-	case "error":
-		t.Log.Loglevel = "error"
-		t.Log.Access = "none"
-		t.Log.Error = ""
-	default:
-		t.Log = nil
-	}
+	t.setLog()
 	// resolve Outbounds
 	_, outboundTags, err := t.resolveOutbounds(serverData)
 	if err != nil {
@@ -185,6 +159,35 @@ func WriteV2rayConfig(content []byte) (err error) {
 	return
 }
 
+func (t *Template) setLog() {
+	logLevel := t.Setting.LogLevel
+	if logLevel == "" {
+		logLevel = conf.GetEnvironmentConfig().LogLevel
+	}
+	logLevel = strings.ToLower(logLevel)
+	t.Log = new(coreObj.Log)
+	switch logLevel {
+	case "trace", "debug":
+		t.Log.Loglevel = "debug"
+		t.Log.Access = ""
+		t.Log.Error = ""
+	case "info":
+		t.Log.Loglevel = "info"
+		t.Log.Access = ""
+		t.Log.Error = "none"
+	case "warn", "warning":
+		t.Log.Loglevel = "warning"
+		t.Log.Access = "none"
+		t.Log.Error = ""
+	case "error":
+		t.Log.Loglevel = "error"
+		t.Log.Access = "none"
+		t.Log.Error = ""
+	default:
+		t.Log = nil
+	}
+}
+
 func NewEmptyTemplate(setting *configure.Setting) (t *Template) {
 	t = new(Template)
 	t.Variant, t.CoreVersion, _ = where.GetV2rayServiceVersion()
@@ -194,5 +197,6 @@ func NewEmptyTemplate(setting *configure.Setting) (t *Template) {
 		setting = configure.GetSettingNotNil()
 	}
 	t.Setting = setting
+	t.setLog()
 	return t
 }

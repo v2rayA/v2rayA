@@ -47,6 +47,7 @@ func startProbeCore(ctx context.Context, tmpl *v2ray.Template, ports []string) (
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, bin, "run", "--config="+path)
+	v2ray.AttachProbeLog(cmd)
 	if err := cmd.Start(); err != nil {
 		cancel()
 		cleanup()

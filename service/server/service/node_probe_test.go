@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -19,7 +21,47 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
+	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
+
+func TestNodeProbeLogs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test core requires /bin/sh")
+	}
+	bin := filepath.Join(t.TempDir(), "probe")
+	const script = `#!/bin/sh
+echo 'probe output'
+echo 'startup failed' >&2
+`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := conf.GetEnvironmentConfig()
+	oldBin, oldLevel := env.V2rayBin, log.Log.GetLevel()
+	env.V2rayBin = bin
+	t.Cleanup(func() {
+		env.V2rayBin = oldBin
+		log.Log.SetLevel(oldLevel)
+	})
+	_ = log.Log.SetLogger("memory", "")
+	log.SetLogLevel("info")
+	_, offset := log.ReadMemory(1 << 60)
+	tmpl := v2ray.NewEmptyTemplate(&configure.Setting{LogLevel: "info"})
+	if tmpl.Log == nil || tmpl.Log.Loglevel != "info" || tmpl.Log.Error != "none" {
+		t.Errorf("probe log config: %+v", tmpl.Log)
+	}
+	stop, err := startProbeCore(context.Background(), tmpl, []string{"0"})
+	if err == nil {
+		stop()
+		t.Fatal("expected probe to exit before listening")
+	}
+	data, _ := log.ReadMemory(offset)
+	for _, line := range []string{"[probe] probe output", "[probe] startup failed"} {
+		if !strings.Contains(string(data), line) {
+			t.Errorf("missing %q in %q", line, data)
+		}
+	}
+}
 
 func TestNodeProbeValidation(t *testing.T) {
 	for _, target := range []string{"", "https://example.com/generate_204", "http://127.0.0.1:8080/check?q=1"} {
