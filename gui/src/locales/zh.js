@@ -66,6 +66,7 @@ export default {
     status: "核心状态",
     networkSpeed: "网络速度",
     trafficUsage: "流量用量",
+    trafficWindow: "{seconds} 秒",
     nodeLatency: "节点延迟",
     moreMembers: "其他 {n} 个",
     inUse: "当前节点",

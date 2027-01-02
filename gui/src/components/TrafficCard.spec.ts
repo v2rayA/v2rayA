@@ -22,6 +22,43 @@ afterEach(() => {
 });
 
 describe("traffic card", () => {
+  test.each([
+    [14, "10 KiB/s"],
+    [15, "20 KiB/s"],
+    [849, "800 KiB/s"],
+    [850, "900 KiB/s"],
+    [1024, "1 MiB/s"],
+    [1536, "2 MiB/s"],
+  ] as const)("rounds the upper guide at %i KiB/s", (peak, expected) => {
+    wrapper = mountWithApp(TrafficCard, {
+      props: { ...props, upSeries: [0, 0], downSeries: [0, peak * 1024] },
+    });
+    expect(wrapper.get(".traffic-guide").text()).toBe(expected);
+  });
+
+  test("shares a zero-based rate grid between both series", async () => {
+    wrapper = mountWithApp(TrafficCard, { props });
+    const labels = () =>
+      wrapper!.findAll(".traffic-guide").map((tick) => tick.text());
+    expect(labels()).toEqual(["2 MiB/s", "1 MiB/s"]);
+    await wrapper.setProps({ downSeries: [0, 0], upSeries: [0, 949 * 1024] });
+    expect(labels()).toEqual(["900 KiB/s", "450 KiB/s"]);
+    await wrapper.setProps({ upSeries: [0, 950 * 1024] });
+    expect(labels()).toEqual(["1 MiB/s", "512 KiB/s"]);
+    const top = wrapper.get<HTMLElement>(".traffic-guide").element;
+    expect(parseFloat(top.style.bottom)).toBeCloseTo(80);
+    await wrapper.setProps({ upSeries: [0, 999 * 1024] });
+    expect(labels()).toEqual(["1 MiB/s", "512 KiB/s"]);
+    expect(wrapper.get(".traffic-chart__up").attributes("d")).toBe(
+      "M0,40 L100,8.78125",
+    );
+    await wrapper.setProps({ upSeries: [0, 0] });
+    expect(labels()).toEqual(["10 B/s", "5 B/s"]);
+    expect(wrapper.get(".traffic-chart__up").attributes("d")).toBe(
+      "M0,40 L100,40",
+    );
+  });
+
   test("shows formatted rates and totals and updates with incoming props", async () => {
     wrapper = mountWithApp(TrafficCard, { props });
     expect(wrapper.text()).toContain("1.5 KiB/s");

@@ -70,6 +70,7 @@ export default {
     status: "Core status",
     networkSpeed: "Network speed",
     trafficUsage: "Traffic usage",
+    trafficWindow: "{seconds} s",
     nodeLatency: "Node latency",
     moreMembers: "1 more | {n} more",
     inUse: "Node in use",
